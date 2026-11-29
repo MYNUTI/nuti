@@ -37,7 +37,13 @@ public class ChipStatsService {
         }
     }
 
-    private record Snapshot(Map<Long, Stat> stats, LocalDateTime updatedAt, Instant loadedAt) {}
+    /** loadedAt: 다시 센 시각(10분마다) · version: 숫자가 바뀐 시각 — 랭킹 캐시는 version 이 바뀔 때만 버린다. */
+    private record Snapshot(Map<Long, Stat> stats, LocalDateTime updatedAt, Instant loadedAt, Instant version) {}
+
+    /** 숫자가 그대로여도 이만큼 지나면 버전을 올린다 — 쿠팡 판매 상태처럼 여기서 못 보는 변화도 한 시간 안에는 반영. */
+    private static final Duration MAX_VERSION_AGE = Duration.ofHours(1);
+
+    private volatile boolean changed;
 
     private volatile Snapshot snapshot;
 
@@ -58,14 +64,24 @@ public class ChipStatsService {
         return current().updatedAt();
     }
 
-    /** 지금 쓰는 집계를 만든 시각 — 바뀌면(10분 경과 · invalidate) 이걸 바탕으로 한 캐시도 다시 만든다. */
+    /**
+     * 랭킹 데이터 버전 — 칩 숫자 · 마지막 적재가 바뀌었거나, 등급을 다시 계산했거나, 한 시간이 지나면 바뀐다.
+     * 10분마다 다시 세도 숫자가 그대로면 같은 값이라, 이걸 바탕으로 한 캐시가 쓸데없이 비지 않는다.
+     */
     public Instant version() {
-        return current().loadedAt();
+        return current().version();
     }
 
-    /** 적재 · 재계산 뒤 바로 반영하고 싶을 때 — 뒤에서 다시 센다(끝날 때까지는 직전 값). */
+    /** 적재 · 등급 재계산 뒤 — 버전을 올리고 뒤에서 다시 센다(끝날 때까지는 직전 값). */
     public void invalidate() {
+        changed = true;
         refreshAsync();
+    }
+
+    /** 등급이 다시 계산됐다(전량 배치 · 관리자 한 제품 수정) — 커밋 뒤에 버전을 올린다. */
+    @org.springframework.transaction.event.TransactionalEventListener(fallbackExecution = true)
+    public void onGradesChanged(com.example.nutriuniv.domain.grade.event.GradesChangedEvent event) {
+        invalidate();
     }
 
     /**
@@ -78,7 +94,7 @@ public class ChipStatsService {
             synchronized (this) {
                 s = snapshot;
                 if (s == null) {
-                    s = load();
+                    s = load(null, true);
                     snapshot = s;
                 }
             }
@@ -97,9 +113,12 @@ public class ChipStatsService {
         try {
             while (again) {
                 again = false;
+                boolean force = changed;
+                changed = false;
                 try {
-                    snapshot = load();
+                    snapshot = load(snapshot, force);
                 } catch (RuntimeException e) {
+                    if (force) changed = true;              // 다음에 다시 셀 때 버전을 꼭 올린다
                     log.warn("[RANKING] 칩 통계 다시 세기 실패 — 직전 값을 계속 쓴다", e);
                 }
             }
@@ -114,7 +133,7 @@ public class ChipStatsService {
         worker.shutdownNow();
     }
 
-    private Snapshot load() {
+    private Snapshot load(Snapshot prev, boolean force) {
         Map<Long, Stat> stats = new HashMap<>();
         jdbcTemplate.query("""
                 SELECT m.cid, COUNT(*) AS total, COUNT(*) FILTER (WHERE m.status = 'ANALYZED') AS analyzed
@@ -130,6 +149,11 @@ public class ChipStatsService {
             stats.put(rs.getLong(1), new Stat(rs.getLong(2), rs.getLong(3)));
         });
         Timestamp t = jdbcTemplate.queryForObject("SELECT MAX(finished_at) FROM product_loads WHERE status = 'DONE'", Timestamp.class);
-        return new Snapshot(stats, t == null ? null : t.toLocalDateTime(), Instant.now());
+        LocalDateTime updatedAt = t == null ? null : t.toLocalDateTime();
+        Instant now = Instant.now();
+        boolean same = prev != null && !force
+                && prev.stats().equals(stats) && java.util.Objects.equals(prev.updatedAt(), updatedAt)
+                && prev.version().plus(MAX_VERSION_AGE).isAfter(now);
+        return new Snapshot(stats, updatedAt, now, same ? prev.version() : now);
     }
 }

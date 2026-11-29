@@ -10,7 +10,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -21,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 한 조합 계산이 제품 전체를 훑어 요청마다 계산하기엔 무겁다.
  * <ul>
  *   <li>서버가 뜬 뒤 30초에 처음 만든다</li>
- *   <li>5분마다 살펴 제품 적재가 끝났거나(칩 통계의 마지막 적재 시각이 바뀜) 6시간이 지났으면 다시 만든다</li>
+ *   <li>5분마다 살펴 랭킹 데이터 버전(칩 통계 · 적재 · 등급 재계산, 최대 1시간)이 바뀌었거나 6시간이 지났으면 다시 만든다</li>
  *   <li>다시 만드는 동안 요청은 직전 값을 쓴다. 계산은 전용 스레드 하나에서 돌려 다른 예약 작업을 막지 않는다</li>
  * </ul>
  */
@@ -44,11 +43,11 @@ public class LeaderWarmer {
     private final AtomicBoolean running = new AtomicBoolean(false);
 
     private volatile Instant warmedAt;
-    private volatile LocalDateTime warmedLoad;
+    private volatile Instant warmedLoad;
 
     @Scheduled(initialDelay = 30_000, fixedDelay = 300_000)
     public void tick() {
-        LocalDateTime load = chipStats.updatedAt();
+        Instant load = chipStats.version();
         boolean stale = warmedAt == null
                 || warmedAt.plus(MAX_AGE).isBefore(Instant.now())
                 || !Objects.equals(load, warmedLoad);
@@ -62,7 +61,7 @@ public class LeaderWarmer {
         });
     }
 
-    private void warmAll(LocalDateTime load) {
+    private void warmAll(Instant load) {
         long started = System.currentTimeMillis();
         int ok = 0;
         for (GoalType goal : GoalType.values()) {
