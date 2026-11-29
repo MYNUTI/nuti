@@ -197,52 +197,54 @@ public class ProductListQuery {
     }
 
     /**
-     * 결과 화면 숫자 (RSLT_002) — 그 제품의 중분류 칩 안에서 쿼리 한 번으로.
-     * total: 칩의 순위 대상 수 · higher: 목표마다 점수가 더 높은 순위 대상 수(칩 전체) · better: 그중 같은 중분류 제품 수(더 맞는 제품).
-     * 점수가 null 인 목표는 0 으로 센다.
+     * 칩 하나의 순위 대상 점수 목록 (결과 화면의 칩 안 순위 · 더 맞는 제품 수, RSLT_002 · COMP_001).
+     * total: 칩의 순위 대상 수(점수 없는 제품 포함) · all: 칩 전체 점수 · own: 그 중분류 소속 제품 점수(같이 보이는 곳 제외). 둘 다 오름차순.
      */
-    public record ResultCounts(long total, Map<GoalType, Long> higher, Map<GoalType, Long> better) {}
+    public record ChipScores(long total, double[] all, double[] own) {
 
-    public ResultCounts resultCounts(long categoryId, Map<GoalType, Integer> slots,
-                                     Map<GoalType, java.math.BigDecimal> rankScores, Map<GoalType, java.math.BigDecimal> betterScores) {
-        List<GoalType> goals = List.copyOf(slots.keySet());
-        List<Object> selArgs = new ArrayList<>();
-        StringBuilder sel = new StringBuilder("SELECT COUNT(*)");
-        StringBuilder joins = new StringBuilder();
-        List<Object> joinArgs = new ArrayList<>();
-        for (int i = 0; i < goals.size(); i++) {
-            GoalType g = goals.get(i);
-            String a = "pg" + i;
-            sel.append(", COUNT(*) FILTER (WHERE ").append(a).append(".score > ?)");
-            selArgs.add(orNever(rankScores.get(g)));
-            sel.append(", COUNT(*) FILTER (WHERE p.category_id = ? AND ").append(a).append(".score > ?)");
-            selArgs.add(categoryId);
-            selArgs.add(orNever(betterScores.get(g)));
-            joins.append(" LEFT JOIN product_grades ").append(a).append(" ON ").append(a).append(".product_id = p.id AND ")
-                    .append(a).append(".goal = ? AND ").append(a).append(".eer_band = ?");
-            joinArgs.add(g.name());
-            joinArgs.add(slots.get(g));
+        /** 점수가 score 보다 높은 칩 전체 제품 수. score 가 없으면 0. */
+        public long higher(java.math.BigDecimal score) {
+            return score == null ? 0 : above(all, score.doubleValue());
         }
-        List<Object> args = new ArrayList<>(selArgs);
-        args.addAll(joinArgs);
-        String where = where(Scope.chip(categoryId), true, Filters.NONE, null, args);
-        Map<GoalType, Long> higher = new EnumMap<>(GoalType.class);
-        Map<GoalType, Long> better = new EnumMap<>(GoalType.class);
-        long[] total = new long[1];
-        jdbcTemplate.query(sel + FROM + joins + " WHERE " + where, rs -> {
-            total[0] = rs.getLong(1);
-            int i = 2;
-            for (GoalType g : goals) {
-                higher.put(g, rs.getLong(i++));
-                better.put(g, rs.getLong(i++));
+
+        /** 점수가 score 보다 높은 같은 중분류 제품 수. score 가 없으면 0. */
+        public long ownHigher(java.math.BigDecimal score) {
+            return score == null ? 0 : above(own, score.doubleValue());
+        }
+
+        private static long above(double[] sorted, double s) {
+            int lo = 0, hi = sorted.length;               // s 보다 큰 첫 위치
+            while (lo < hi) {
+                int mid = (lo + hi) >>> 1;
+                if (sorted[mid] <= s) lo = mid + 1; else hi = mid;
             }
-        }, args.toArray());
-        return new ResultCounts(total[0], higher, better);
+            return sorted.length - lo;
+        }
     }
 
-    /** 점수가 없으면 아무것도 세지 않게 — 점수는 100점 만점이다. */
-    private static java.math.BigDecimal orNever(java.math.BigDecimal score) {
-        return score == null ? java.math.BigDecimal.valueOf(1_000_000) : score;
+    public ChipScores chipScores(long categoryId, GoalType goal, int slot) {
+        List<Object> args = new ArrayList<>(List.of(categoryId, goal.name(), slot));
+        String where = where(Scope.chip(categoryId), true, Filters.NONE, null, args);
+        List<Double> all = new ArrayList<>();
+        List<Double> own = new ArrayList<>();
+        long[] total = new long[1];
+        jdbcTemplate.query("SELECT pg.score, (p.category_id = ?) AS own FROM products p"
+                        + " LEFT JOIN product_grades pg ON pg.product_id = p.id AND pg.goal = ? AND pg.eer_band = ?"
+                        + " WHERE " + where,
+                rs -> {
+                    total[0]++;
+                    java.math.BigDecimal s = rs.getBigDecimal(1);
+                    if (s == null) return;
+                    all.add(s.doubleValue());
+                    if (rs.getBoolean(2)) own.add(s.doubleValue());
+                }, args.toArray());
+        return new ChipScores(total[0], sorted(all), sorted(own));
+    }
+
+    private static double[] sorted(List<Double> values) {
+        double[] a = values.stream().mapToDouble(Double::doubleValue).toArray();
+        java.util.Arrays.sort(a);
+        return a;
     }
 
     private List<Long> ids(Scope scope, boolean rankable, Filters f, GoalType goal, int slot, ListSort sort,
