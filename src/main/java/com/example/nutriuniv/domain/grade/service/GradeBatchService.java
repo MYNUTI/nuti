@@ -9,7 +9,9 @@ import com.example.nutriuniv.domain.grade.calc.GradeFormula;
 import com.example.nutriuniv.domain.grade.dto.GradeBatchResult;
 import com.example.nutriuniv.domain.grade.repository.GradeInputRepository;
 import com.example.nutriuniv.domain.grade.repository.GradeInputRepository.GradeInput;
+import com.example.nutriuniv.domain.grade.event.GradesChangedEvent;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -60,15 +62,17 @@ public class GradeBatchService {
     private final CalibrationService calibrationService;
     private final GradeEngineLock lock;
     private final TransactionTemplate txTemplate;
+    private final ApplicationEventPublisher events;
 
     public GradeBatchService(GradeInputRepository inputRepository, JdbcTemplate jdbcTemplate,
                              CalibrationService calibrationService, GradeEngineLock lock,
-                             PlatformTransactionManager transactionManager) {
+                             PlatformTransactionManager transactionManager, ApplicationEventPublisher events) {
         this.inputRepository = inputRepository;
         this.jdbcTemplate = jdbcTemplate;
         this.calibrationService = calibrationService;
         this.lock = lock;
         this.txTemplate = new TransactionTemplate(transactionManager);
+        this.events = events;
     }
 
     /** 현행 기준으로 전량 재계산 (관리자 수동 실행·부팅 초기 적재). 다른 재계산·재산출이 진행 중이면 409. */
@@ -160,6 +164,7 @@ public class GradeBatchService {
         long elapsed = System.currentTimeMillis() - startMs;
         log.info("[GRADE] 완료 — 기존 {}행 삭제, 제품 {}개 × {}슬롯 = {}행 저장, 제품 상태 {}건 갱신 ({}ms)",
                 deleted, inputs.size(), slotCount, saved, statusUpdated, elapsed);
+        events.publishEvent(new GradesChangedEvent("batch " + cal.version()));   // 커밋 뒤 랭킹 캐시 버전을 올린다
         return new GradeBatchResult(inputs.size(), saved, slotCount, elapsed, cal.version());
     }
 
@@ -170,6 +175,7 @@ public class GradeBatchService {
      */
     public Map<GoalType, String> recomputeOne(long productId, GradeFormula.Input input) {
         jdbcTemplate.update("DELETE FROM product_grades WHERE product_id = ?", productId);
+        events.publishEvent(new GradesChangedEvent("product " + productId));   // 커밋 뒤 랭킹 캐시 버전을 올린다
         Map<GoalType, String> defaults = new EnumMap<>(GoalType.class);
         if (input == null) return defaults;
 
