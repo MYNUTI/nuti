@@ -59,6 +59,9 @@ public class RankingService {
     private final ProductCardService cardService;
     private final OwnerResolver ownerResolver;
 
+    /** 목록 · 대분류 전체 · 필터 시트 결과(id · 개수) — 칩 통계가 다시 세질 때까지 든다. */
+    private final RankingCache cache = new RankingCache();
+
     // ── GET /rankings/categories ──────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
@@ -99,8 +102,9 @@ public class RankingService {
         ListSort sort = ListSort.from(sortParam);
         Owner owner = ownerResolver.resolveOrNull(actor);
 
-        ProductListQuery.Page hits = listQuery.page(Scope.chip(chip.getId()), true, filters, goal, EerBand.slot(goal, band),
-                sort, null, size, page * size);
+        int slot = EerBand.slot(goal, band);
+        ProductListQuery.Page hits = cache.get(List.of("ranking", chip.getId(), goal, slot, sort, filters, page, size), chipStats.version(),
+                () -> listQuery.page(Scope.chip(chip.getId()), true, filters, goal, slot, sort, null, size, page * size));
         List<ProductCard> cards = cardService.cards(hits.ids(), goal, band, owner, sort);
         return new RankingResponse(info(chip), goal.name(), band.kcal(), sort.name(), sort.label(), coverage(chip),
                 hits.total(), page, size, (long) (page + 1) * size < hits.total(),
@@ -118,14 +122,18 @@ public class RankingService {
         GoalType goal = goal(goalParam);
         EerBand band = kcalBandResolver.resolve(actor);
         Owner owner = ownerResolver.resolveOrNull(actor);
+        int slot = EerBand.slot(goal, band);
+
+        // 열린 칩 전부의 상위 3개를 쿼리 한 번으로 (칩마다 목록 + 개수를 돌리면 간편식처럼 칩이 많은 대분류는 10초를 넘었다)
+        List<Category> open = tabs(tree, major).stream().filter(c -> chipStats.stat(c.getId()).open()).toList();
+        Map<Long, List<Long>> tops = cache.get(List.of("overview", major.getId(), goal, slot, filters), chipStats.version(),
+                () -> listQuery.topPerChip(open.stream().map(Category::getId).toList(), filters, goal, slot, OVERVIEW_TOP));
 
         List<Group> groups = new ArrayList<>();
-        for (Category c : tabs(tree, major)) {
-            if (!chipStats.stat(c.getId()).open()) continue;
-            ProductListQuery.Page hits = listQuery.page(Scope.chip(c.getId()), true, filters, goal, EerBand.slot(goal, band),
-                    ListSort.SCORE, null, OVERVIEW_TOP, 0);
-            if (hits.ids().isEmpty()) continue;
-            groups.add(new Group(info(c), coverage(c), ranked(cardService.cards(hits.ids(), goal, band, owner, ListSort.SCORE), 0, ListSort.SCORE, goal, () -> 0L)));
+        for (Category c : open) {
+            List<Long> ids = tops.getOrDefault(c.getId(), List.of());
+            if (ids.isEmpty()) continue;
+            groups.add(new Group(info(c), coverage(c), ranked(cardService.cards(ids, goal, band, owner, ListSort.SCORE), 0, ListSort.SCORE, goal, () -> 0L)));
         }
         return new OverviewResponse(major.getCode(), major.getName(), goal.name(), band.kcal(), groups);
     }
@@ -234,15 +242,15 @@ public class RankingService {
             candidates.put(major, chips);
             chips.forEach(c -> chipIds.add(c.getId()));
         }
-        Map<Long, Long> tops = listQuery.topPerChip(chipIds, filters, goal, slot);
+        Map<Long, List<Long>> tops = listQuery.topPerChip(chipIds, filters, goal, slot, 1);
 
         List<CachedPick> out = new ArrayList<>();
         candidates.forEach((major, chips) -> {
             int n = 0;
             for (Category c : chips) {
-                Long top = tops.get(c.getId());
-                if (top == null) continue;
-                out.add(new CachedPick(major.getId(), c.getId(), top));
+                List<Long> top = tops.get(c.getId());
+                if (top == null || top.isEmpty()) continue;
+                out.add(new CachedPick(major.getId(), c.getId(), top.get(0)));
                 if (++n == LEADER_CHIPS) break;
             }
         });
@@ -254,32 +262,35 @@ public class RankingService {
     @Transactional(readOnly = true)
     public FilterSheetResponse filters(String code, Filters filters) {
         Scope scope = scope(code);
-        long count = listQuery.count(scope, true, filters);
-
-        long[] total = new long[1];
-        Map<FilterChip, Long> chipCounts = listQuery.chipCounts(scope, total);
+        // 전체 · 필터에 맞는 수 · 영양 칩 · 판매처를 쿼리 한 번으로, 브랜드는 따로 한 번 (예전에는 4번 이상)
+        ProductListQuery.SheetCounts counts = cache.get(List.of("sheet", code, filters), chipStats.version(),
+                () -> listQuery.sheetCounts(scope, filters));
         List<NutrientChip> nutrients = new ArrayList<>();
         for (FilterChip c : FilterChip.values()) {
-            long n = chipCounts.getOrDefault(c, 0L);
-            boolean hidden = n < FilterChip.HIDE_BELOW_COUNT || (total[0] > 0 && (double) n / total[0] > FilterChip.HIDE_ABOVE_RATIO);
+            long n = counts.chips().getOrDefault(c, 0L);
+            boolean hidden = n < FilterChip.HIDE_BELOW_COUNT || (counts.total() > 0 && (double) n / counts.total() > FilterChip.HIDE_ABOVE_RATIO);
             nutrients.add(new NutrientChip(c.name(), c.label(), c.rule(), n, hidden));
         }
 
-        List<ProductListQuery.BrandCount> brands = listQuery.brandCounts(scope);
+        List<ProductListQuery.BrandCount> brands = brandCounts(code, scope);
         List<BrandItem> top = brands.stream().filter(ProductListQuery.BrandCount::confirmed).limit(TOP_BRANDS)
                 .map(b -> new BrandItem(b.name(), b.count())).toList();
 
         List<SellerCount> sellers = new ArrayList<>();
-        for (Map.Entry<Seller, Long> e : listQuery.sellerCounts(scope, true).entrySet()) {
-            sellers.add(new SellerCount(e.getKey().name(), e.getKey().label(), e.getValue(), e.getKey().available()));
+        for (Seller s : Seller.values()) {
+            sellers.add(new SellerCount(s.name(), s.label(), counts.sellers().getOrDefault(s, 0L), s.available()));
         }
-        return new FilterSheetResponse(count, nutrients, new Brands(top, brands.size()), sellers);
+        return new FilterSheetResponse(counts.matched(), nutrients, new Brands(top, brands.size()), sellers);
+    }
+
+    private List<ProductListQuery.BrandCount> brandCounts(String code, Scope scope) {
+        return cache.get(List.of("brands", code), chipStats.version(), () -> listQuery.brandCounts(scope));
     }
 
     @Transactional(readOnly = true)
     public BrandListResponse brands(String code, String q) {
         String needle = q == null ? "" : q.trim();
-        List<BrandItem> items = listQuery.brandCounts(scope(code)).stream()
+        List<BrandItem> items = brandCounts(code, scope(code)).stream()
                 .filter(b -> needle.isEmpty() || b.name().contains(needle))
                 .sorted(Comparator.comparing(ProductListQuery.BrandCount::name))
                 .map(b -> new BrandItem(b.name(), b.count()))
@@ -402,7 +413,11 @@ public class RankingService {
 
     private long scoreRankBase(Category chip, Filters filters, GoalType goal, EerBand band, List<ProductCard> cards) {
         BigDecimal first = cards.isEmpty() ? null : score(cards.get(0), goal);
-        return first == null ? 0 : listQuery.higherCount(Scope.chip(chip.getId()), filters, goal, EerBand.slot(goal, band), first);
+        if (first == null) return 0;
+        int slot = EerBand.slot(goal, band);
+        Long n = cache.get(List.of("higher", chip.getId(), goal, slot, filters, first), chipStats.version(),
+                () -> listQuery.higherCount(Scope.chip(chip.getId()), filters, goal, slot, first));
+        return n;
     }
 
     private static BigDecimal score(ProductCard card, GoalType goal) {

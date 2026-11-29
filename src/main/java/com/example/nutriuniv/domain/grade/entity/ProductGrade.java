@@ -21,7 +21,11 @@ import java.util.Objects;
  */
 @Entity
 @Table(name = "product_grades",
-        indexes = @Index(name = "idx_product_grades_goal_band_grade", columnList = "goal, eer_band, grade"))
+        indexes = {
+                @Index(name = "idx_product_grades_goal_band_grade", columnList = "goal, eer_band, grade"),
+                // 칩별 1위(랭킹 첫 화면) — 점수 높은 순으로 내려가다 그 칩 제품을 만나면 멈춘다
+                @Index(name = "idx_product_grades_slot_score", columnList = "goal, eer_band, score DESC")
+        })
 @IdClass(ProductGrade.Pk.class)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

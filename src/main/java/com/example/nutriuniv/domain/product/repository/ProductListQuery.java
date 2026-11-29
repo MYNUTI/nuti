@@ -134,27 +134,115 @@ public class ProductListQuery {
     }
 
     /**
-     * 칩마다 순위 대상 1위 제품 id 를 한 번에 (랭킹 첫 화면). 순서는 top(칩, 1) 과 같다(점수 높은 순 → 이름순).
-     * 칩마다 top 을 따로 날리면 조합 하나에 쿼리가 100번 넘게 나가 20초 안팎 걸린다. 1위가 없는 칩은 키가 없다.
+     * 칩마다 순위 대상 상위 n 개 id 를 한 번에 (랭킹 첫 화면 · 대분류 전체). 순서는 top(칩, n) 과 같다(점수 높은 순 → 이름순).
+     * 칩마다 top 을 따로 날리면 칩 수만큼 쿼리가 나가 수십 초 걸린다. 순위 대상이 없는 칩은 키가 없다.
+     * <p>칩마다 product_grades 를 점수 높은 순(idx_product_grades_slot_score)으로 내려가다 그 칩 제품 n 개를 만나면 멈춘다.
+     * 칩 제품 전체(28만 줄)를 모아 정렬하던 방식은 이 DB 에서 10초가 넘었다. 동점은 같은 점수끼리만 이름순으로 정렬한다.
+     * 소속 중분류 제품과 「같이 보이는 곳」 제품을 각각 n 개씩 뽑아 합친다(겹치면 하나만). 점수가 없는 제품은 들지 않는다.
      */
-    public Map<Long, Long> topPerChip(Collection<Long> chipIds, Filters f, GoalType goal, int slot) {
-        if (chipIds == null || chipIds.isEmpty()) return Collections.emptyMap();
-        String in = String.join(",", Collections.nCopies(chipIds.size(), "?"));
-        List<Object> args = new ArrayList<>(chipIds);
-        args.addAll(chipIds);
+    public Map<Long, List<Long>> topPerChip(Collection<Long> chipIds, Filters f, GoalType goal, int slot, int n) {
+        if (chipIds == null || chipIds.isEmpty() || n < 1) return Collections.emptyMap();
+        String grades = " JOIN product_grades pg ON pg.product_id = p.id AND pg.goal = ? AND pg.eer_band = ?";
+        String order = " ORDER BY pg.score DESC, p.name, p.id LIMIT " + n;
+        List<Object> args = new ArrayList<>(List.of(goal.name(), slot));
+        String where1 = where(Scope.all(), true, f, null, args);
         args.add(goal.name());
         args.add(slot);
-        String where = where(Scope.all(), true, f, null, args);
-        String sql = "WITH m AS (SELECT cp.category_id AS cid, cp.id AS pid FROM products cp WHERE cp.category_id IN (" + in + ")"
-                + " UNION SELECT pcc.category_id, pcc.product_id FROM product_category_chips pcc WHERE pcc.category_id IN (" + in + "))"
-                + " SELECT DISTINCT ON (m.cid) m.cid, p.id" + FROM
-                + " JOIN m ON m.pid = p.id"
-                + " LEFT JOIN product_grades pg ON pg.product_id = p.id AND pg.goal = ? AND pg.eer_band = ?"
-                + " WHERE " + where
-                + " ORDER BY m.cid, " + ListSort.SCORE.orderBy();
-        Map<Long, Long> out = new HashMap<>();
-        jdbcTemplate.query(sql, rs -> { out.put(rs.getLong(1), rs.getLong(2)); }, args.toArray());
+        String where2 = where(Scope.all(), true, f, null, args);
+        args.addAll(chipIds);
+        String sql = "SELECT c.id, t.id FROM categories c CROSS JOIN LATERAL ("
+                + "SELECT DISTINCT ON (u.score, u.name, u.id) u.id, u.score, u.name FROM ("
+                + "(SELECT p.id, p.name, pg.score" + FROM + grades
+                + " WHERE p.category_id = c.id AND " + where1 + order + ")"
+                + " UNION ALL "
+                + "(SELECT p.id, p.name, pg.score" + FROM
+                + " JOIN product_category_chips pcc ON pcc.product_id = p.id AND pcc.category_id = c.id" + grades
+                + " WHERE " + where2 + order + ")"
+                + ") u ORDER BY u.score DESC, u.name, u.id LIMIT " + n + ") t"
+                + " WHERE c.id IN (" + String.join(",", Collections.nCopies(chipIds.size(), "?")) + ")"
+                + " ORDER BY c.id, t.score DESC, t.name, t.id";
+        Map<Long, List<Long>> out = new HashMap<>();
+        jdbcTemplate.query(sql, rs -> { out.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>()).add(rs.getLong(2)); }, args.toArray());
         return out;
+    }
+
+    /** 필터 시트 숫자 — 전체 · 필터에 맞는 수 · 영양 칩별 · 판매처별(자료 있는 곳만)을 쿼리 한 번으로. */
+    public record SheetCounts(long total, long matched, Map<FilterChip, Long> chips, Map<Seller, Long> sellers) {}
+
+    public SheetCounts sheetCounts(Scope scope, Filters f) {
+        List<Object> args = new ArrayList<>();
+        List<String> parts = filterParts(f, args);
+        StringBuilder sel = new StringBuilder("SELECT COUNT(*), COUNT(*) FILTER (WHERE ")
+                .append(parts.isEmpty() ? "TRUE" : String.join(" AND ", parts)).append(")");
+        for (FilterChip c : FilterChip.values()) {
+            sel.append(", COUNT(*) FILTER (WHERE ").append(c.sql()).append(")");
+        }
+        List<Seller> available = java.util.Arrays.stream(Seller.values()).filter(Seller::available).toList();
+        for (Seller s : available) {
+            sel.append(", COUNT(*) FILTER (WHERE ").append(s.sql()).append(")");
+        }
+        String where = where(scope, true, Filters.NONE, null, args);
+        Map<FilterChip, Long> chips = new EnumMap<>(FilterChip.class);
+        Map<Seller, Long> sellers = new EnumMap<>(Seller.class);
+        long[] totals = new long[2];
+        jdbcTemplate.query(sel + FROM + "WHERE " + where, rs -> {
+            totals[0] = rs.getLong(1);
+            totals[1] = rs.getLong(2);
+            int i = 3;
+            for (FilterChip c : FilterChip.values()) chips.put(c, rs.getLong(i++));
+            for (Seller s : available) sellers.put(s, rs.getLong(i++));
+        }, args.toArray());
+        for (Seller s : Seller.values()) sellers.putIfAbsent(s, 0L);
+        return new SheetCounts(totals[0], totals[1], chips, sellers);
+    }
+
+    /**
+     * 결과 화면 숫자 (RSLT_002) — 그 제품의 중분류 칩 안에서 쿼리 한 번으로.
+     * total: 칩의 순위 대상 수 · higher: 목표마다 점수가 더 높은 순위 대상 수(칩 전체) · better: 그중 같은 중분류 제품 수(더 맞는 제품).
+     * 점수가 null 인 목표는 0 으로 센다.
+     */
+    public record ResultCounts(long total, Map<GoalType, Long> higher, Map<GoalType, Long> better) {}
+
+    public ResultCounts resultCounts(long categoryId, Map<GoalType, Integer> slots,
+                                     Map<GoalType, java.math.BigDecimal> rankScores, Map<GoalType, java.math.BigDecimal> betterScores) {
+        List<GoalType> goals = List.copyOf(slots.keySet());
+        List<Object> selArgs = new ArrayList<>();
+        StringBuilder sel = new StringBuilder("SELECT COUNT(*)");
+        StringBuilder joins = new StringBuilder();
+        List<Object> joinArgs = new ArrayList<>();
+        for (int i = 0; i < goals.size(); i++) {
+            GoalType g = goals.get(i);
+            String a = "pg" + i;
+            sel.append(", COUNT(*) FILTER (WHERE ").append(a).append(".score > ?)");
+            selArgs.add(orNever(rankScores.get(g)));
+            sel.append(", COUNT(*) FILTER (WHERE p.category_id = ? AND ").append(a).append(".score > ?)");
+            selArgs.add(categoryId);
+            selArgs.add(orNever(betterScores.get(g)));
+            joins.append(" LEFT JOIN product_grades ").append(a).append(" ON ").append(a).append(".product_id = p.id AND ")
+                    .append(a).append(".goal = ? AND ").append(a).append(".eer_band = ?");
+            joinArgs.add(g.name());
+            joinArgs.add(slots.get(g));
+        }
+        List<Object> args = new ArrayList<>(selArgs);
+        args.addAll(joinArgs);
+        String where = where(Scope.chip(categoryId), true, Filters.NONE, null, args);
+        Map<GoalType, Long> higher = new EnumMap<>(GoalType.class);
+        Map<GoalType, Long> better = new EnumMap<>(GoalType.class);
+        long[] total = new long[1];
+        jdbcTemplate.query(sel + FROM + joins + " WHERE " + where, rs -> {
+            total[0] = rs.getLong(1);
+            int i = 2;
+            for (GoalType g : goals) {
+                higher.put(g, rs.getLong(i++));
+                better.put(g, rs.getLong(i++));
+            }
+        }, args.toArray());
+        return new ResultCounts(total[0], higher, better);
+    }
+
+    /** 점수가 없으면 아무것도 세지 않게 — 점수는 100점 만점이다. */
+    private static java.math.BigDecimal orNever(java.math.BigDecimal score) {
+        return score == null ? java.math.BigDecimal.valueOf(1_000_000) : score;
     }
 
     private List<Long> ids(Scope scope, boolean rankable, Filters f, GoalType goal, int slot, ListSort sort,
@@ -172,23 +260,6 @@ public class ProductListQuery {
     }
 
     // ── 필터 시트 (SRCH_008) ──────────────────────────────────────────────────────
-
-    /** 순위에 드는 제품 중 칩별 해당 개수 + 전체(키 null 대신 total 인자). */
-    public Map<FilterChip, Long> chipCounts(Scope scope, long[] totalOut) {
-        StringBuilder sel = new StringBuilder("SELECT COUNT(*)");
-        for (FilterChip c : FilterChip.values()) {
-            sel.append(", COUNT(*) FILTER (WHERE ").append(c.sql()).append(")");
-        }
-        List<Object> args = new ArrayList<>();
-        String where = where(scope, true, Filters.NONE, null, args);
-        Map<FilterChip, Long> out = new EnumMap<>(FilterChip.class);
-        jdbcTemplate.query(sel + FROM + "WHERE " + where, rs -> {
-            totalOut[0] = rs.getLong(1);
-            int i = 2;
-            for (FilterChip c : FilterChip.values()) out.put(c, rs.getLong(i++));
-        }, args.toArray());
-        return out;
-    }
 
     /** 브랜드 줄별 제품 수 (순위에 드는 제품). confirmed = 브랜드 사전에 있는 이름(「제조 ○○」 아님). */
     public List<BrandCount> brandCounts(Scope scope) {
@@ -257,6 +328,13 @@ public class ProductListQuery {
             parts.add("p.id <> ?");
             args.add(excludeId);
         }
+        parts.addAll(filterParts(f, args));
+        return String.join(" AND ", parts);
+    }
+
+    /** 필터 조건만 (탭끼리 AND · 탭 안 OR). */
+    private static List<String> filterParts(Filters f, List<Object> args) {
+        List<String> parts = new ArrayList<>();
         if (!f.brands().isEmpty()) {
             parts.add(BRAND_LINE + " IN (" + String.join(",", Collections.nCopies(f.brands().size(), "?")) + ")");
             args.addAll(f.brands());
@@ -267,6 +345,6 @@ public class ProductListQuery {
         if (!f.sellers().isEmpty()) {
             parts.add("(" + String.join(" OR ", f.sellers().stream().map(Seller::sql).toList()) + ")");
         }
-        return String.join(" AND ", parts);
+        return parts;
     }
 }

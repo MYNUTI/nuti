@@ -54,10 +54,10 @@ class RankingLeadersTest {
         when(kcalBandResolver.resolve(any())).thenReturn(EerBand.DEFAULT);
         when(categoryRepository.findAllByIsActiveTrue()).thenAnswer(inv -> all);
         when(chipStats.stat(anyLong())).thenAnswer(inv -> stats.getOrDefault((Long) inv.getArgument(0), ChipStatsService.Stat.EMPTY));
-        when(listQuery.topPerChip(anyCollection(), any(), any(), anyInt())).thenAnswer(inv -> {
+        when(listQuery.topPerChip(anyCollection(), any(), any(), anyInt(), eq(1))).thenAnswer(inv -> {
             Collection<Long> ids = inv.getArgument(0);
-            Map<Long, Long> out = new HashMap<>();
-            ids.forEach(id -> { if (firstPlace.containsKey(id)) out.put(id, firstPlace.get(id)); });
+            Map<Long, List<Long>> out = new HashMap<>();
+            ids.forEach(id -> { if (firstPlace.containsKey(id)) out.put(id, List.of(firstPlace.get(id))); });
             return out;
         });
         when(cardService.cards(anyList(), any(), any(), any(), any())).thenAnswer(inv -> {
@@ -97,7 +97,26 @@ class RankingLeadersTest {
         assertEquals(203L, r.groups().get(1).items().get(0).product().productId());
         assertEquals("간편식", r.groups().get(1).items().get(0).category().majorName());
         verify(listQuery, times(1)).topPerChip(argThat(ids -> !ids.contains(9904L) && !ids.contains(102L) && !ids.contains(104L)),
-                any(), any(), anyInt());   // 쿼리 한 번 · 숨긴 「기타」 · 합산 칩 · 안 열린 칩은 묻지 않는다
+                any(), any(), anyInt(), eq(1));   // 쿼리 한 번 · 숨긴 「기타」 · 합산 칩 · 안 열린 칩은 묻지 않는다
+    }
+
+    @Test
+    void 대분류_전체는_열린_칩_상위_3개를_쿼리_한_번으로_그리고_두_번째는_캐시() {
+        Category meal = major("02", 2, false);
+        var rice = chip("0201", meal, 1, 400, 350, null);
+        var sandwich = chip("0202", meal, 2, 700, 650, null);
+        chip("0203", meal, 3, 600, 100, null);                          // 안 열린 칩은 묻지 않는다
+        when(listQuery.topPerChip(anyCollection(), any(), any(), anyInt(), eq(RankingService.OVERVIEW_TOP)))
+                .thenReturn(Map.of(rice.c().getId(), List.of(11L, 12L, 13L), sandwich.c().getId(), List.of(21L)));
+
+        var r = service.overview("02", null, ProductListQuery.Filters.NONE, ACTOR);
+        service.overview("02", null, ProductListQuery.Filters.NONE, ACTOR);
+
+        assertEquals(List.of("0202", "0201"), r.groups().stream().map(g -> g.category().code()).toList());   // 보이는 제품 많은 순
+        assertEquals(3, r.groups().get(1).items().size());
+        verify(listQuery, times(1)).topPerChip(argThat(ids -> ids.size() == 2 && !ids.contains(203L)),
+                any(), any(), anyInt(), eq(RankingService.OVERVIEW_TOP));
+        verify(listQuery, never()).page(any(), anyBoolean(), any(), any(), anyInt(), any(), any(), anyInt(), anyInt());
     }
 
     @Test
