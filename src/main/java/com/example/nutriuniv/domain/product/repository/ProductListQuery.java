@@ -47,17 +47,21 @@ public class ProductListQuery {
             return new Scope("TRUE", List.of());
         }
 
-        /** 칩(중분류 · 합산 칩)에 보이는 제품 — 그 중분류 제품 + 「같이 보이는 곳」으로 그 칩을 단 제품. */
+        /**
+         * 칩(중분류 · 합산 칩)에 보이는 제품 — 그 중분류 제품 + 「같이 보이는 곳」으로 그 칩을 단 제품.
+         * OR 로 묶으면 products 전체를 훑으므로(칩마다 2~3초) 두 쪽 id 를 UNION 해 인덱스로 고른다.
+         */
         public static Scope chip(long categoryId) {
-            return new Scope("(p.category_id = ? OR EXISTS (SELECT 1 FROM product_category_chips pcc"
-                    + " WHERE pcc.product_id = p.id AND pcc.category_id = ?))", List.of(categoryId, categoryId));
+            return new Scope("p.id IN (SELECT cp.id FROM products cp WHERE cp.category_id = ?"
+                    + " UNION SELECT pcc.product_id FROM product_category_chips pcc WHERE pcc.category_id = ?)",
+                    List.of(categoryId, categoryId));
         }
 
-        /** 대분류 전체 — 그 아래 칩들 중 하나에라도 보이는 제품. */
+        /** 대분류 전체 — 그 아래 칩들 중 하나에라도 보이는 제품. chip 과 같은 이유로 UNION. */
         public static Scope major(long majorId) {
-            return new Scope("(p.category_id IN (SELECT c.id FROM categories c WHERE c.parent_id = ?)"
-                    + " OR EXISTS (SELECT 1 FROM product_category_chips pcc JOIN categories cc ON cc.id = pcc.category_id"
-                    + " WHERE pcc.product_id = p.id AND cc.parent_id = ?))", List.of(majorId, majorId));
+            return new Scope("p.id IN (SELECT cp.id FROM products cp JOIN categories c ON c.id = cp.category_id WHERE c.parent_id = ?"
+                    + " UNION SELECT pcc.product_id FROM product_category_chips pcc JOIN categories cc ON cc.id = pcc.category_id"
+                    + " WHERE cc.parent_id = ?)", List.of(majorId, majorId));
         }
 
         /** 같은 중분류 (더 맞는 제품). */
