@@ -40,6 +40,7 @@ import com.example.nutriuniv.domain.product.repository.ProductNutrientRepository
 import com.example.nutriuniv.domain.product.repository.ProductRepository;
 import com.example.nutriuniv.domain.product.util.BarcodeNormalizer;
 import com.example.nutriuniv.domain.product.util.ServingSize;
+import com.example.nutriuniv.domain.ranking.service.ChipScoreIndex;
 import com.example.nutriuniv.domain.ranking.service.ChipStatsService;
 import com.example.nutriuniv.domain.saved.repository.SavedProductRepository;
 import com.example.nutriuniv.domain.scan.entity.BarcodeName;
@@ -88,6 +89,7 @@ public class ProductResultService {
     private final ViewHistoryService viewHistoryService;
     private final KcalBandResolver kcalBandResolver;
     private final ChipStatsService chipStats;
+    private final ChipScoreIndex chipScores;
     private final BarcodePickService barcodePickService;
     private final TransactionTemplate txTemplate;
 
@@ -105,6 +107,7 @@ public class ProductResultService {
                                 ViewHistoryService viewHistoryService,
                                 KcalBandResolver kcalBandResolver,
                                 ChipStatsService chipStats,
+                                ChipScoreIndex chipScores,
                                 BarcodePickService barcodePickService,
                                 PlatformTransactionManager transactionManager) {
         this.productRepository = productRepository;
@@ -121,6 +124,7 @@ public class ProductResultService {
         this.viewHistoryService = viewHistoryService;
         this.kcalBandResolver = kcalBandResolver;
         this.chipStats = chipStats;
+        this.chipScores = chipScores;
         this.barcodePickService = barcodePickService;
         this.txTemplate = new TransactionTemplate(transactionManager);
     }
@@ -216,7 +220,7 @@ public class ProductResultService {
                 stored.ifPresent(v -> storedScores.put(goal, v.score()));
                 views.put(goal, stored.orElseGet(() -> gradeLookupService.computeOnTheFly(nutrient, goal, band)));
             }
-            ProductListQuery.ResultCounts counts = resultCounts(product, band, views, storedScores);
+            ResultCounts counts = resultCounts(product, band, views, storedScores);
             for (GoalType goal : GoalType.values()) {
                 GradeLookupService.GradeView view = views.get(goal);
                 NutrientEvaluator.Evaluation ev = NutrientEvaluator.evaluate(goal, subject(goal, band, nutrient, per100g), transFatThreshold);
@@ -290,25 +294,31 @@ public class ProductResultService {
      * 더 맞는 제품(COMP_001)은 저장된 등급 점수보다 높은 같은 중분류 순위 대상 수 — 저장된 등급이 없으면 0.
      * 순위는 보이는 점수(저장 · 바로 계산)보다 높은 칩 전체(같이 보이는 곳 포함) 순위 대상 수.
      */
-    private ProductListQuery.ResultCounts resultCounts(Product product, EerBand band,
-                                                       Map<GoalType, GradeLookupService.GradeView> views,
-                                                       Map<GoalType, BigDecimal> storedScores) {
+    private ResultCounts resultCounts(Product product, EerBand band,
+                                      Map<GoalType, GradeLookupService.GradeView> views,
+                                      Map<GoalType, BigDecimal> storedScores) {
         Category c = product.getCategory();
         if (c == null) return null;
-        Map<GoalType, Integer> slots = new EnumMap<>(GoalType.class);
-        Map<GoalType, BigDecimal> rankScores = new EnumMap<>(GoalType.class);
+        long total = 0;
+        Map<GoalType, Long> higher = new EnumMap<>(GoalType.class);
+        Map<GoalType, Long> better = new EnumMap<>(GoalType.class);
         for (GoalType goal : GoalType.values()) {
-            slots.put(goal, EerBand.slot(goal, band));
-            rankScores.put(goal, views.get(goal).score());
+            ProductListQuery.ChipScores s = chipScores.get(c.getId(), goal, EerBand.slot(goal, band));   // 칩 점수 목록(메모리)
+            total = s.total();
+            higher.put(goal, s.higher(views.get(goal).score()));
+            better.put(goal, s.ownHigher(storedScores.get(goal)));
         }
-        return listQuery.resultCounts(c.getId(), slots, rankScores, storedScores);
+        return new ResultCounts(total, higher, better);
     }
+
+    /** 칩 안 숫자 — total: 순위 대상 수 · higher: 점수가 더 높은 칩 제품 수 · better: 그중 같은 중분류 제품 수(더 맞는 제품). */
+    private record ResultCounts(long total, Map<GoalType, Long> higher, Map<GoalType, Long> better) {}
 
     /**
      * 종류(중분류) 안 순위 줄 — 순위가 열린 종류(분석 완료 300개 이상)이고 이 제품이 순위 대상(단종 · 현행 아님 · 숨긴 분류 아님)일 때만.
      * 칩에 보이는 제품 전체(같이 보이는 곳 포함) 가운데, 점수가 더 높은 제품 수 + 1.
      */
-    private ProductResultResponse.Rank rank(Product product, ProductListQuery.ResultCounts counts, GoalType goal, BigDecimal score) {
+    private ProductResultResponse.Rank rank(Product product, ResultCounts counts, GoalType goal, BigDecimal score) {
         Category c = product.getCategory();
         if (counts == null || c == null || c.isHidden() || score == null || product.isDiscontinued() || !product.isCurrent()) return null;
         if (!chipStats.stat(c.getId()).open()) return null;
