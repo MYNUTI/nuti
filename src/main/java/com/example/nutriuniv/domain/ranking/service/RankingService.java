@@ -177,34 +177,38 @@ public class RankingService {
     private record LeaderEntry(java.time.Instant version, List<CachedPick> picks) {}
 
     /**
-     * 칩별 1위 제품 — 칩마다 쿼리를 한 번씩 날려 무겁다. 목표 · 칼로리 구간 · 필터 조합마다
-     * 칩 통계와 같은 주기(10분 · 적재 때 비움)로 들고 있는다. 카드(♡ 등 사람마다 다른 값)는 매번 붙인다.
+     * 칩별 1위 제품 — 칩마다 쿼리를 한 번씩 날려 무겁다(첫 계산 20초 안팎). 카드(♡ 등 사람마다 다른 값)는 매번 붙인다.
+     * <ul>
+     *   <li>필터 없는 조합(목표 2 × 칼로리 구간 4): LeaderWarmer 가 서버 시작 때와 주기마다 미리 만든다.
+     *       요청은 늘 들고 있는 값을 쓰고 직접 계산하지 않는다(아직 없을 때만 계산)</li>
+     *   <li>필터 조합: 처음 요청에서 계산하고 칩 통계와 같은 주기(10분 · 적재 때 비움)로 들고 있는다</li>
+     * </ul>
      */
     private final Map<LeaderKey, LeaderEntry> leaderCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static final int LEADER_CACHE_MAX = 500;
+
+    /** 필터 없는 조합을 새로 계산해 바꿔 넣는다 (LeaderWarmer). */
+    @Transactional(readOnly = true)
+    public void warmLeaders(GoalType goal, EerBand band) {
+        int slot = EerBand.slot(goal, band);
+        java.time.Instant version = chipStats.version();
+        List<CachedPick> picks = computeLeaderPicks(tree(), goal, slot, Filters.NONE);
+        leaderCache.put(new LeaderKey(goal, slot, Filters.NONE), new LeaderEntry(version, picks));
+    }
 
     private Map<Category, List<Pick>> leaderPicks(Tree tree, GoalType goal, int slot, Filters filters) {
         java.time.Instant version = chipStats.version();
         LeaderKey key = new LeaderKey(goal, slot, filters);
         LeaderEntry hit = leaderCache.get(key);
         List<CachedPick> cached;
-        if (hit != null && java.util.Objects.equals(hit.version(), version)) {
+        if (hit != null && (filters.isEmpty() || java.util.Objects.equals(hit.version(), version))) {
             cached = hit.picks();
         } else {
-            cached = new ArrayList<>();
-            for (Category major : tree.majors()) {
-                int n = 0;
-                for (Category c : tabs(tree, major)) {
-                    if (c.isAggregate() || !chipStats.stat(c.getId()).open()) continue;
-                    List<Long> top = listQuery.top(Scope.chip(c.getId()), filters, goal, slot, 1);
-                    if (top.isEmpty()) continue;
-                    cached.add(new CachedPick(major.getId(), c.getId(), top.get(0)));
-                    if (++n == LEADER_CHIPS) break;
-                }
+            cached = computeLeaderPicks(tree, goal, slot, filters);
+            if (leaderCache.size() >= LEADER_CACHE_MAX) {
+                leaderCache.keySet().removeIf(k -> !k.filters().isEmpty());   // 미리 만든 기본 조합은 남긴다
             }
-            cached = List.copyOf(cached);
-            if (leaderCache.size() >= LEADER_CACHE_MAX) leaderCache.clear();
             leaderCache.put(key, new LeaderEntry(version, cached));
         }
 
@@ -217,6 +221,21 @@ public class RankingService {
             byMajor.computeIfAbsent(major, m -> new ArrayList<>()).add(new Pick(chip, p.productId()));
         }
         return byMajor;
+    }
+
+    private List<CachedPick> computeLeaderPicks(Tree tree, GoalType goal, int slot, Filters filters) {
+        List<CachedPick> out = new ArrayList<>();
+        for (Category major : tree.majors()) {
+            int n = 0;
+            for (Category c : tabs(tree, major)) {
+                if (c.isAggregate() || !chipStats.stat(c.getId()).open()) continue;
+                List<Long> top = listQuery.top(Scope.chip(c.getId()), filters, goal, slot, 1);
+                if (top.isEmpty()) continue;
+                out.add(new CachedPick(major.getId(), c.getId(), top.get(0)));
+                if (++n == LEADER_CHIPS) break;
+            }
+        }
+        return List.copyOf(out);
     }
 
     // ── GET /rankings/filters · /rankings/brands ──────────────────────────────────
