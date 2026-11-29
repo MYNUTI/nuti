@@ -54,10 +54,11 @@ class RankingLeadersTest {
         when(kcalBandResolver.resolve(any())).thenReturn(EerBand.DEFAULT);
         when(categoryRepository.findAllByIsActiveTrue()).thenAnswer(inv -> all);
         when(chipStats.stat(anyLong())).thenAnswer(inv -> stats.getOrDefault((Long) inv.getArgument(0), ChipStatsService.Stat.EMPTY));
-        when(listQuery.top(any(), any(), any(), anyInt(), eq(1))).thenAnswer(inv -> {
-            ProductListQuery.Scope scope = inv.getArgument(0);
-            Long top = firstPlace.get((Long) scope.args().get(0));
-            return top == null ? List.of() : List.of(top);
+        when(listQuery.topPerChip(anyCollection(), any(), any(), anyInt())).thenAnswer(inv -> {
+            Collection<Long> ids = inv.getArgument(0);
+            Map<Long, Long> out = new HashMap<>();
+            ids.forEach(id -> { if (firstPlace.containsKey(id)) out.put(id, firstPlace.get(id)); });
+            return out;
         });
         when(cardService.cards(anyList(), any(), any(), any(), any())).thenAnswer(inv -> {
             List<Long> ids = inv.getArgument(0);
@@ -95,8 +96,8 @@ class RankingLeadersTest {
         assertEquals(List.of(sandwich.getCode(), kimbap.getCode(), rice.getCode()), codes(r.groups().get(1).items()));
         assertEquals(203L, r.groups().get(1).items().get(0).product().productId());
         assertEquals("간편식", r.groups().get(1).items().get(0).category().majorName());
-        verify(listQuery, never()).top(argThat(s -> s.args().contains(9904L)), any(), any(), anyInt(), anyInt());
-        verify(listQuery, never()).top(argThat(s -> s.args().contains(102L)), any(), any(), anyInt(), anyInt());
+        verify(listQuery, times(1)).topPerChip(argThat(ids -> !ids.contains(9904L) && !ids.contains(102L) && !ids.contains(104L)),
+                any(), any(), anyInt());   // 쿼리 한 번 · 숨긴 「기타」 · 합산 칩 · 안 열린 칩은 묻지 않는다
     }
 
     @Test

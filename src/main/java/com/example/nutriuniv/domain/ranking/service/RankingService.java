@@ -177,7 +177,7 @@ public class RankingService {
     private record LeaderEntry(java.time.Instant version, List<CachedPick> picks) {}
 
     /**
-     * 칩별 1위 제품 — 칩마다 쿼리를 한 번씩 날려 무겁다(첫 계산 20초 안팎). 카드(♡ 등 사람마다 다른 값)는 매번 붙인다.
+     * 칩별 1위 제품 — 열린 칩 전부를 쿼리 한 번으로 뽑지만 제품 전체를 훑어 가볍지는 않다. 카드(♡ 등 사람마다 다른 값)는 매번 붙인다.
      * <ul>
      *   <li>필터 없는 조합(목표 2 × 칼로리 구간 4): LeaderWarmer 가 서버 시작 때와 주기마다 미리 만든다.
      *       요청은 늘 들고 있는 값을 쓰고 직접 계산하지 않는다(아직 없을 때만 계산)</li>
@@ -224,17 +224,28 @@ public class RankingService {
     }
 
     private List<CachedPick> computeLeaderPicks(Tree tree, GoalType goal, int slot, Filters filters) {
-        List<CachedPick> out = new ArrayList<>();
+        // 열린 중분류 전부의 1위를 쿼리 한 번으로 뽑고, 대분류마다 탭 순서로 앞 3개를 고른다(1위가 없는 칩은 다음 칩이 채운다)
+        Map<Category, List<Category>> candidates = new LinkedHashMap<>();
+        List<Long> chipIds = new ArrayList<>();
         for (Category major : tree.majors()) {
+            List<Category> chips = tabs(tree, major).stream()
+                    .filter(c -> !c.isAggregate() && chipStats.stat(c.getId()).open())
+                    .toList();
+            candidates.put(major, chips);
+            chips.forEach(c -> chipIds.add(c.getId()));
+        }
+        Map<Long, Long> tops = listQuery.topPerChip(chipIds, filters, goal, slot);
+
+        List<CachedPick> out = new ArrayList<>();
+        candidates.forEach((major, chips) -> {
             int n = 0;
-            for (Category c : tabs(tree, major)) {
-                if (c.isAggregate() || !chipStats.stat(c.getId()).open()) continue;
-                List<Long> top = listQuery.top(Scope.chip(c.getId()), filters, goal, slot, 1);
-                if (top.isEmpty()) continue;
-                out.add(new CachedPick(major.getId(), c.getId(), top.get(0)));
+            for (Category c : chips) {
+                Long top = tops.get(c.getId());
+                if (top == null) continue;
+                out.add(new CachedPick(major.getId(), c.getId(), top));
                 if (++n == LEADER_CHIPS) break;
             }
-        }
+        });
         return List.copyOf(out);
     }
 
