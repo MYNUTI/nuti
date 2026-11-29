@@ -44,6 +44,11 @@ public class ChipStatsService {
         return current().updatedAt();
     }
 
+    /** 지금 쓰는 집계를 만든 시각 — 바뀌면(10분 경과 · invalidate) 이걸 바탕으로 한 캐시도 다시 만든다. */
+    public Instant version() {
+        return current().loadedAt();
+    }
+
     /** 적재 · 재계산 뒤 바로 반영하고 싶을 때. */
     public void invalidate() {
         snapshot = null;

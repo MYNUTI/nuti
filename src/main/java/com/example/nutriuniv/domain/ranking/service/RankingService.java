@@ -145,21 +145,9 @@ public class RankingService {
         int slot = EerBand.slot(goal, band);
         Owner owner = ownerResolver.resolveOrNull(actor);
 
-        record Pick(Category chip, long productId) {}
-        Map<Category, List<Pick>> byMajor = new LinkedHashMap<>();
+        Map<Category, List<Pick>> byMajor = leaderPicks(tree, goal, slot, filters);
         List<Long> ids = new ArrayList<>();
-        for (Category major : tree.majors()) {
-            List<Pick> picks = new ArrayList<>(LEADER_CHIPS);
-            for (Category c : tabs(tree, major)) {
-                if (c.isAggregate() || !chipStats.stat(c.getId()).open()) continue;
-                List<Long> top = listQuery.top(Scope.chip(c.getId()), filters, goal, slot, 1);
-                if (top.isEmpty()) continue;
-                picks.add(new Pick(c, top.get(0)));
-                ids.add(top.get(0));
-                if (picks.size() == LEADER_CHIPS) break;
-            }
-            if (!picks.isEmpty()) byMajor.put(major, picks);
-        }
+        byMajor.values().forEach(picks -> picks.forEach(p -> ids.add(p.productId())));
 
         if (ids.isEmpty()) {
             return new LeadersResponse(goal.name(), band.kcal(), chipStats.updatedAt(), List.of());
@@ -177,6 +165,58 @@ public class RankingService {
             if (!items.isEmpty()) groups.add(new LeaderGroup(major.getCode(), major.getName(), items));
         });
         return new LeadersResponse(goal.name(), band.kcal(), chipStats.updatedAt(), groups);
+    }
+
+    private record Pick(Category chip, long productId) {}
+
+    private record LeaderKey(GoalType goal, int slot, Filters filters) {}
+
+    /** 캐시에는 엔티티 대신 id 만 둔다 — 요청마다 새로 읽은 분류 트리에서 다시 찾는다. */
+    private record CachedPick(long majorId, long chipId, long productId) {}
+
+    private record LeaderEntry(java.time.Instant version, List<CachedPick> picks) {}
+
+    /**
+     * 칩별 1위 제품 — 칩마다 쿼리를 한 번씩 날려 무겁다. 목표 · 칼로리 구간 · 필터 조합마다
+     * 칩 통계와 같은 주기(10분 · 적재 때 비움)로 들고 있는다. 카드(♡ 등 사람마다 다른 값)는 매번 붙인다.
+     */
+    private final Map<LeaderKey, LeaderEntry> leaderCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static final int LEADER_CACHE_MAX = 500;
+
+    private Map<Category, List<Pick>> leaderPicks(Tree tree, GoalType goal, int slot, Filters filters) {
+        java.time.Instant version = chipStats.version();
+        LeaderKey key = new LeaderKey(goal, slot, filters);
+        LeaderEntry hit = leaderCache.get(key);
+        List<CachedPick> cached;
+        if (hit != null && java.util.Objects.equals(hit.version(), version)) {
+            cached = hit.picks();
+        } else {
+            cached = new ArrayList<>();
+            for (Category major : tree.majors()) {
+                int n = 0;
+                for (Category c : tabs(tree, major)) {
+                    if (c.isAggregate() || !chipStats.stat(c.getId()).open()) continue;
+                    List<Long> top = listQuery.top(Scope.chip(c.getId()), filters, goal, slot, 1);
+                    if (top.isEmpty()) continue;
+                    cached.add(new CachedPick(major.getId(), c.getId(), top.get(0)));
+                    if (++n == LEADER_CHIPS) break;
+                }
+            }
+            cached = List.copyOf(cached);
+            if (leaderCache.size() >= LEADER_CACHE_MAX) leaderCache.clear();
+            leaderCache.put(key, new LeaderEntry(version, cached));
+        }
+
+        Map<Long, Category> byId = new HashMap<>();
+        tree.all().forEach(c -> byId.put(c.getId(), c));
+        Map<Category, List<Pick>> byMajor = new LinkedHashMap<>();
+        for (CachedPick p : cached) {
+            Category major = byId.get(p.majorId()), chip = byId.get(p.chipId());
+            if (major == null || chip == null) continue;
+            byMajor.computeIfAbsent(major, m -> new ArrayList<>()).add(new Pick(chip, p.productId()));
+        }
+        return byMajor;
     }
 
     // ── GET /rankings/filters · /rankings/brands ──────────────────────────────────
