@@ -133,6 +133,30 @@ public class ProductListQuery {
         return ids(scope, true, f, goal, slot, ListSort.SCORE, null, limit, 0);
     }
 
+    /**
+     * 칩마다 순위 대상 1위 제품 id 를 한 번에 (랭킹 첫 화면). 순서는 top(칩, 1) 과 같다(점수 높은 순 → 이름순).
+     * 칩마다 top 을 따로 날리면 조합 하나에 쿼리가 100번 넘게 나가 20초 안팎 걸린다. 1위가 없는 칩은 키가 없다.
+     */
+    public Map<Long, Long> topPerChip(Collection<Long> chipIds, Filters f, GoalType goal, int slot) {
+        if (chipIds == null || chipIds.isEmpty()) return Collections.emptyMap();
+        String in = String.join(",", Collections.nCopies(chipIds.size(), "?"));
+        List<Object> args = new ArrayList<>(chipIds);
+        args.addAll(chipIds);
+        args.add(goal.name());
+        args.add(slot);
+        String where = where(Scope.all(), true, f, null, args);
+        String sql = "WITH m AS (SELECT cp.category_id AS cid, cp.id AS pid FROM products cp WHERE cp.category_id IN (" + in + ")"
+                + " UNION SELECT pcc.category_id, pcc.product_id FROM product_category_chips pcc WHERE pcc.category_id IN (" + in + "))"
+                + " SELECT DISTINCT ON (m.cid) m.cid, p.id" + FROM
+                + " JOIN m ON m.pid = p.id"
+                + " LEFT JOIN product_grades pg ON pg.product_id = p.id AND pg.goal = ? AND pg.eer_band = ?"
+                + " WHERE " + where
+                + " ORDER BY m.cid, " + ListSort.SCORE.orderBy();
+        Map<Long, Long> out = new HashMap<>();
+        jdbcTemplate.query(sql, rs -> { out.put(rs.getLong(1), rs.getLong(2)); }, args.toArray());
+        return out;
+    }
+
     private List<Long> ids(Scope scope, boolean rankable, Filters f, GoalType goal, int slot, ListSort sort,
                            Long excludeId, int limit, int offset) {
         List<Object> args = new ArrayList<>(List.of(goal.name(), slot));

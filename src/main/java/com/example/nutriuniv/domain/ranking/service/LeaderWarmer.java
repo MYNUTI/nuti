@@ -18,10 +18,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 랭킹 첫 화면(/rankings/leaders)의 필터 없는 조합(목표 2 × 칼로리 구간 4 = 8개)을 미리 만들어 둔다.
- * 한 조합 계산이 20초 안팎이라 요청에서 계산하면 프론트가 타임아웃 난다.
+ * 한 조합 계산이 제품 전체를 훑어 요청마다 계산하기엔 무겁다.
  * <ul>
  *   <li>서버가 뜬 뒤 30초에 처음 만든다</li>
- *   <li>5분마다 살펴 제품 적재가 끝났거나(칩 통계의 마지막 적재 시각이 바뀜) 30분이 지났으면 다시 만든다</li>
+ *   <li>5분마다 살펴 제품 적재가 끝났거나(칩 통계의 마지막 적재 시각이 바뀜) 6시간이 지났으면 다시 만든다</li>
  *   <li>다시 만드는 동안 요청은 직전 값을 쓴다. 계산은 전용 스레드 하나에서 돌려 다른 예약 작업을 막지 않는다</li>
  * </ul>
  */
@@ -30,7 +30,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @RequiredArgsConstructor
 public class LeaderWarmer {
 
-    private static final Duration MAX_AGE = Duration.ofMinutes(30);
+    // 결과는 적재가 바뀔 때만 달라진다 — 다시 만드는 동안 DB 가 바빠지므로 안전망으로만 길게 둔다
+    private static final Duration MAX_AGE = Duration.ofHours(6);
 
     private final RankingService rankingService;
     private final ChipStatsService chipStats;
