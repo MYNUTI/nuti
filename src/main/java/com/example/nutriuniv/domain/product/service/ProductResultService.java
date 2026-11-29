@@ -208,9 +208,17 @@ public class ProductResultService {
         List<ProductResultResponse.GoalResult> goals = new ArrayList<>();
         Map<GoalType, Map<Nutrient, NutrientEvaluator.Tone>> tones = new EnumMap<>(GoalType.class);
         if (scored) {
+            // 목표마다 저장된 등급(없으면 바로 계산), 그리고 칩 안 숫자(더 맞는 제품 수 · 순위)를 쿼리 한 번으로 (예전에는 목표마다 3번씩 6번)
+            Map<GoalType, GradeLookupService.GradeView> views = new EnumMap<>(GoalType.class);
+            Map<GoalType, BigDecimal> storedScores = new EnumMap<>(GoalType.class);
             for (GoalType goal : GoalType.values()) {
-                GradeLookupService.GradeView view = gradeLookupService.lookup(product.getId(), goal, band)
-                        .orElseGet(() -> gradeLookupService.computeOnTheFly(nutrient, goal, band));
+                Optional<GradeLookupService.GradeView> stored = gradeLookupService.lookup(product.getId(), goal, band);
+                stored.ifPresent(v -> storedScores.put(goal, v.score()));
+                views.put(goal, stored.orElseGet(() -> gradeLookupService.computeOnTheFly(nutrient, goal, band)));
+            }
+            ProductListQuery.ResultCounts counts = resultCounts(product, band, views, storedScores);
+            for (GoalType goal : GoalType.values()) {
+                GradeLookupService.GradeView view = views.get(goal);
                 NutrientEvaluator.Evaluation ev = NutrientEvaluator.evaluate(goal, subject(goal, band, nutrient, per100g), transFatThreshold);
                 tones.put(goal, ev.tones());
                 goals.add(new ProductResultResponse.GoalResult(
@@ -218,8 +226,8 @@ public class ProductResultService {
                         ev.goods().stream().map(ProductResultService::point).toList(),
                         ev.bads().stream().map(ProductResultService::point).toList(),
                         ev.bads().isEmpty() ? NutrientEvaluator.NO_BADS : null,
-                        better(product, goal, band, view.grade()),
-                        rank(product, goal, band, view.score())));
+                        ProductCardService.better(view.grade(), counts == null ? 0 : counts.better().getOrDefault(goal, 0L)),
+                        rank(product, counts, goal, view.score())));
             }
         }
 
@@ -277,25 +285,36 @@ public class ProductResultService {
 
     // ── 내부 ─────────────────────────────────────────────────────────────────────
 
-    /** 같은 중분류에서 더 맞는 제품 (COMP_001) — TOP(A·B) / AVAILABLE / NONE. */
-    private ProductCard.BetterChoice better(Product product, GoalType goal, EerBand band, String grade) {
-        long count = listQuery.betterCounts(List.of(product.getId()), goal, EerBand.slot(goal, band))
-                .getOrDefault(product.getId(), 0L);
-        return ProductCardService.better(grade, count);
+    /**
+     * 그 제품 중분류 칩 안의 숫자를 한 번에. 중분류가 없으면 null(더 맞는 제품 0 · 순위 없음).
+     * 더 맞는 제품(COMP_001)은 저장된 등급 점수보다 높은 같은 중분류 순위 대상 수 — 저장된 등급이 없으면 0.
+     * 순위는 보이는 점수(저장 · 바로 계산)보다 높은 칩 전체(같이 보이는 곳 포함) 순위 대상 수.
+     */
+    private ProductListQuery.ResultCounts resultCounts(Product product, EerBand band,
+                                                       Map<GoalType, GradeLookupService.GradeView> views,
+                                                       Map<GoalType, BigDecimal> storedScores) {
+        Category c = product.getCategory();
+        if (c == null) return null;
+        Map<GoalType, Integer> slots = new EnumMap<>(GoalType.class);
+        Map<GoalType, BigDecimal> rankScores = new EnumMap<>(GoalType.class);
+        for (GoalType goal : GoalType.values()) {
+            slots.put(goal, EerBand.slot(goal, band));
+            rankScores.put(goal, views.get(goal).score());
+        }
+        return listQuery.resultCounts(c.getId(), slots, rankScores, storedScores);
     }
 
     /**
      * 종류(중분류) 안 순위 줄 — 순위가 열린 종류(분석 완료 300개 이상)이고 이 제품이 순위 대상(단종 · 현행 아님 · 숨긴 분류 아님)일 때만.
      * 칩에 보이는 제품 전체(같이 보이는 곳 포함) 가운데, 점수가 더 높은 제품 수 + 1.
      */
-    private ProductResultResponse.Rank rank(Product product, GoalType goal, EerBand band, BigDecimal score) {
+    private ProductResultResponse.Rank rank(Product product, ProductListQuery.ResultCounts counts, GoalType goal, BigDecimal score) {
         Category c = product.getCategory();
-        if (c == null || c.isHidden() || score == null || product.isDiscontinued() || !product.isCurrent()) return null;
+        if (counts == null || c == null || c.isHidden() || score == null || product.isDiscontinued() || !product.isCurrent()) return null;
         if (!chipStats.stat(c.getId()).open()) return null;
-        ProductListQuery.Scope scope = ProductListQuery.Scope.chip(c.getId());
-        long total = listQuery.count(scope, true, ProductListQuery.Filters.NONE);
+        long total = counts.total();
         if (total == 0) return null;
-        long rank = listQuery.higherCount(scope, ProductListQuery.Filters.NONE, goal, EerBand.slot(goal, band), score) + 1;
+        long rank = counts.higher().getOrDefault(goal, 0L) + 1;
         return new ProductResultResponse.Rank(c.getName(), total, rank, c.getName() + " " + total + "개 중 " + rank + "위");
     }
 
