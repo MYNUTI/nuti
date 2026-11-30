@@ -24,7 +24,10 @@ import java.util.Objects;
         indexes = {
                 @Index(name = "idx_product_grades_goal_band_grade", columnList = "goal, eer_band, grade"),
                 // 칩별 1위(랭킹 첫 화면) — 점수 높은 순으로 내려가다 그 칩 제품을 만나면 멈춘다
-                @Index(name = "idx_product_grades_slot_score", columnList = "goal, eer_band, score DESC")
+                @Index(name = "idx_product_grades_slot_score", columnList = "goal, eer_band, score DESC"),
+                // 목록 · 칩 1위가 제품마다 점수를 찾을 때 표를 안 읽고 이 인덱스만 읽는다(index-only scan).
+                // 표는 8슬롯이 다 섞여 856MB(11-30)라 DB 메모리(1GB)에 안 남는다 — 한 슬롯 몫 인덱스는 작아 메모리에 남는다
+                @Index(name = "idx_product_grades_slot_product", columnList = "goal, eer_band, product_id, score")
         })
 @IdClass(ProductGrade.Pk.class)
 @Getter
