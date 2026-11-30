@@ -49,19 +49,25 @@ public class ProductListQuery {
 
         /**
          * 칩(중분류 · 합산 칩)에 보이는 제품 — 그 중분류 제품 + 「같이 보이는 곳」으로 그 칩을 단 제품.
-         * OR 로 묶으면 products 전체를 훑으므로(칩마다 2~3초) 두 쪽 id 를 UNION 해 인덱스로 고른다.
+         * 「같이 보이는 곳」 id 는 ARRAY(...) 로 먼저 한 번 구해 두고(InitPlan) 두 조건을 OR 로 잇는다 —
+         * category_id 인덱스와 id 인덱스를 BitmapOr 로 합쳐 products 를 한 번만 읽는다.
+         * <ul>
+         *   <li>OR 뒤에 상관 서브쿼리(EXISTS)를 두면 인덱스를 못 써 products 전체를 훑는다(칩마다 2~3초)</li>
+         *   <li>id IN (중분류 제품 UNION 같이 보이는 곳) 은 같은 행을 두 번 읽는다 — 칩 제품 수천 개를 다시 하나씩 찾는다
+         *       (11-30 운영 DB 스낵 칩 개수 세기 354ms → 이 모양 19ms)</li>
+         * </ul>
          */
         public static Scope chip(long categoryId) {
-            return new Scope("p.id IN (SELECT cp.id FROM products cp WHERE cp.category_id = ?"
-                    + " UNION SELECT pcc.product_id FROM product_category_chips pcc WHERE pcc.category_id = ?)",
+            return new Scope("p.category_id = ?"
+                    + " OR p.id = ANY (ARRAY(SELECT pcc.product_id FROM product_category_chips pcc WHERE pcc.category_id = ?))",
                     List.of(categoryId, categoryId));
         }
 
-        /** 대분류 전체 — 그 아래 칩들 중 하나에라도 보이는 제품. chip 과 같은 이유로 UNION. */
+        /** 대분류 전체 — 그 아래 칩들 중 하나에라도 보이는 제품. chip 과 같은 이유로 아래 칩 id · 같이 보이는 곳 id 를 먼저 구해 OR. */
         public static Scope major(long majorId) {
-            return new Scope("p.id IN (SELECT cp.id FROM products cp JOIN categories c ON c.id = cp.category_id WHERE c.parent_id = ?"
-                    + " UNION SELECT pcc.product_id FROM product_category_chips pcc JOIN categories cc ON cc.id = pcc.category_id"
-                    + " WHERE cc.parent_id = ?)", List.of(majorId, majorId));
+            return new Scope("p.category_id = ANY (ARRAY(SELECT c.id FROM categories c WHERE c.parent_id = ?))"
+                    + " OR p.id = ANY (ARRAY(SELECT pcc.product_id FROM product_category_chips pcc"
+                    + " JOIN categories cc ON cc.id = pcc.category_id WHERE cc.parent_id = ?))", List.of(majorId, majorId));
         }
 
         /** 같은 중분류 (더 맞는 제품). */
