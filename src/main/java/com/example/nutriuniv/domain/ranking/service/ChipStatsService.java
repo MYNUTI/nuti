@@ -40,9 +40,6 @@ public class ChipStatsService {
     /** loadedAt: 다시 센 시각(10분마다) · version: 숫자가 바뀐 시각 — 랭킹 캐시는 version 이 바뀔 때만 버린다. */
     private record Snapshot(Map<Long, Stat> stats, LocalDateTime updatedAt, Instant loadedAt, Instant version) {}
 
-    /** 숫자가 그대로여도 이만큼 지나면 버전을 올린다 — 쿠팡 판매 상태처럼 여기서 못 보는 변화도 한 시간 안에는 반영. */
-    private static final Duration MAX_VERSION_AGE = Duration.ofHours(1);
-
     private volatile boolean changed;
 
     private volatile Snapshot snapshot;
@@ -65,8 +62,10 @@ public class ChipStatsService {
     }
 
     /**
-     * 랭킹 데이터 버전 — 칩 숫자 · 마지막 적재가 바뀌었거나, 등급을 다시 계산했거나, 한 시간이 지나면 바뀐다.
+     * 랭킹 데이터 버전 — 칩 숫자 · 마지막 적재가 바뀌었거나, 등급을 다시 계산했거나, 관리자가 랭킹에 닿는 데이터를
+     * 바꿨을 때({@link com.example.nutriuniv.domain.ranking.event.RankingDataChangedEvent})만 바뀐다.
      * 10분마다 다시 세도 숫자가 그대로면 같은 값이라, 이걸 바탕으로 한 캐시가 쓸데없이 비지 않는다.
+     * (12-09 까지는 아무 변화가 없어도 한 시간마다 올려 매시간 캐시가 비고 첫 요청이 1~2초 걸렸다 — 그 규칙은 뺐다)
      */
     public Instant version() {
         return current().version();
@@ -81,6 +80,12 @@ public class ChipStatsService {
     /** 등급이 다시 계산됐다(전량 배치 · 관리자 한 제품 수정) — 커밋 뒤에 버전을 올린다. */
     @org.springframework.transaction.event.TransactionalEventListener(fallbackExecution = true)
     public void onGradesChanged(com.example.nutriuniv.domain.grade.event.GradesChangedEvent event) {
+        invalidate();
+    }
+
+    /** 쿠팡 연결 · 판매 상태, 제품 · 브랜드 · 분류를 관리자가 바꿨다 — 커밋 뒤에 버전을 올린다. */
+    @org.springframework.transaction.event.TransactionalEventListener(fallbackExecution = true)
+    public void onRankingDataChanged(com.example.nutriuniv.domain.ranking.event.RankingDataChangedEvent event) {
         invalidate();
     }
 
@@ -152,8 +157,7 @@ public class ChipStatsService {
         LocalDateTime updatedAt = t == null ? null : t.toLocalDateTime();
         Instant now = Instant.now();
         boolean same = prev != null && !force
-                && prev.stats().equals(stats) && java.util.Objects.equals(prev.updatedAt(), updatedAt)
-                && prev.version().plus(MAX_VERSION_AGE).isAfter(now);
+                && prev.stats().equals(stats) && java.util.Objects.equals(prev.updatedAt(), updatedAt);
         return new Snapshot(stats, updatedAt, now, same ? prev.version() : now);
     }
 }

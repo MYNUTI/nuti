@@ -7,7 +7,6 @@ import com.example.nutriuniv.domain.consent.service.OwnerResolver;
 import com.example.nutriuniv.domain.history.service.ViewHistoryService;
 import com.example.nutriuniv.domain.home.dto.HomeResponse;
 import com.example.nutriuniv.domain.product.enums.Seller;
-import com.example.nutriuniv.domain.product.repository.ProductListQuery;
 import com.example.nutriuniv.domain.ranking.dto.RankingDtos;
 import com.example.nutriuniv.domain.ranking.service.RankingService;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +26,6 @@ public class HomeService {
     private final ViewHistoryService viewHistoryService;
     private final AnalysisRequestEventRepository analysisRequestEventRepository;
     private final RankingService rankingService;
-    private final ProductListQuery listQuery;
 
     @Transactional(readOnly = true)
     public HomeResponse home(Actor actor) {
@@ -42,7 +40,7 @@ public class HomeService {
         List<RankingDtos.Major> majors = rankingService.categories().majors();
 
         List<RankingDtos.SellerCount> sellers = new ArrayList<>();
-        for (Map.Entry<Seller, Long> e : listQuery.sellerCounts(ProductListQuery.Scope.all(), true).entrySet()) {
+        for (Map.Entry<Seller, Long> e : rankingService.homeSellerCounts().entrySet()) {
             sellers.add(new RankingDtos.SellerCount(e.getKey().name(), e.getKey().label(), e.getValue(), e.getKey().available()));
         }
         return new HomeResponse(viewed, requests, majors, sellers);

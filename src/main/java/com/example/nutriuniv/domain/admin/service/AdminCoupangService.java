@@ -18,6 +18,7 @@ import com.example.nutriuniv.domain.link.entity.PurchaseMatchType;
 import com.example.nutriuniv.domain.product.entity.Product;
 import com.example.nutriuniv.domain.product.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -49,10 +50,13 @@ public class AdminCoupangService {
     private static final Set<String> ALLOWED_STATUSES =
             Set.of(CoupangLink.LINKED, CoupangLink.UNLINKED, CoupangLink.FAILED, CoupangLink.REVIEW);
     private static final long THROTTLE_MS = 3000;
+    /** 일괄 작업 중에도 이만큼 처리할 때마다(약 30분) 바뀐 것이 있으면 랭킹에 반영한다. */
+    private static final int NOTIFY_EVERY = 600;
 
     private final CoupangLinkRepository coupangLinkRepository;
     private final ProductRepository productRepository;
     private final CoupangApiClient coupangApiClient;
+    private final ApplicationEventPublisher events;
 
     /** 운영자 확인 결과. */
     public enum ReviewDecision { SAME, OTHER, REJECT }
@@ -92,6 +96,7 @@ public class AdminCoupangService {
                 .orElseThrow(() -> new CustomException(ErrorCode.RESOURCE_NOT_FOUND, "존재하지 않는 상품입니다."));
         CoupangLink link = coupangLinkRepository.findByProduct(product)
                 .orElseGet(() -> coupangLinkRepository.save(CoupangLink.createDefault(product)));
+        changed("sync " + productId);
         try {
             match(link, product, coupangApiClient::searchProduct, "CoupangSync");
         } catch (InterruptedException e) {
@@ -119,9 +124,13 @@ public class AdminCoupangService {
     }
 
     private AdminCoupangBulkSyncResponse processBulk(List<CoupangLink> targets, String logTag) {
-        int linked = 0, review = 0, failed = 0, idx = 0;
+        int linked = 0, review = 0, failed = 0, idx = 0, linkedSinceNotify = 0;
         for (CoupangLink link : targets) {
             idx++;
+            if (idx % NOTIFY_EVERY == 0 && linked > linkedSinceNotify) {
+                linkedSinceNotify = linked;
+                changed(logTag + " " + idx);
+            }
             Product product = link.getProduct();
             try {
                 Decision d = match(link, product, this::throttledSearch, logTag);
@@ -139,6 +148,7 @@ public class AdminCoupangService {
             }
             coupangLinkRepository.save(link);
         }
+        if (linked > linkedSinceNotify) changed(logTag);
         log.info("[{}] 완료 — 전체: {}, 연결: {}, 확인 대기: {}, 실패: {}", logTag, targets.size(), linked, review, failed);
         return AdminCoupangBulkSyncResponse.builder()
                 .totalCount(targets.size())
@@ -193,6 +203,7 @@ public class AdminCoupangService {
         CoupangLink link = coupangLinkRepository.findByProduct(product)
                 .filter(l -> CoupangLink.REVIEW.equals(l.getLinkStatus()))
                 .orElseThrow(() -> new CustomException(ErrorCode.STATE_CONFLICT, "확인 대기(REVIEW) 중인 쿠팡 연결이 없습니다."));
+        if (decision != ReviewDecision.REJECT) changed("review " + productId);
         switch (decision) {
             case SAME -> link.resolveReview(PurchaseMatchType.EXACT.name());
             case OTHER -> link.resolveReview(PurchaseMatchType.OTHER_SIZE.name());
@@ -212,35 +223,45 @@ public class AdminCoupangService {
         CoupangLink link = coupangLinkRepository.findByProduct(product)
                 .filter(l -> CoupangLink.LINKED.equals(l.getLinkStatus()))
                 .orElseThrow(() -> new CustomException(ErrorCode.STATE_CONFLICT, "연결(LINKED)된 쿠팡 상품이 없습니다."));
+        boolean unknownBefore = link.saleUnknown();
         try {
             refreshOne(link, coupangApiClient.searchOrEmpty(keyword(link)));
         } catch (Exception e) {
             log.warn("[CoupangRefresh] productId={} — 쿠팡 API 실패, 직전 값 유지: {}", productId, e.getMessage());
         }
+        if (link.saleUnknown() != unknownBefore) changed("refresh " + productId);
         return AdminCoupangSyncResponse.from(link);
     }
 
     /** 연결된 상품 전부의 판매가를 새로 받는다(호출마다 3초). 성공 = 다시 검색됨, 실패 = 검색 안 됨 · API 오류. */
     public AdminCoupangBulkSyncResponse refreshAll() {
         List<CoupangLink> targets = coupangLinkRepository.findAllByLinkStatus(CoupangLink.LINKED);
-        int found = 0, missed = 0, errors = 0, unknown = 0;
+        int found = 0, missed = 0, errors = 0, unknown = 0, idx = 0;
+        boolean saleChanged = false;
         for (CoupangLink link : targets) {
+            if (++idx % NOTIFY_EVERY == 0 && saleChanged) {
+                saleChanged = false;
+                changed("refreshAll " + idx);
+            }
             try {
                 Thread.sleep(THROTTLE_MS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 break;
             }
+            boolean unknownBefore = link.saleUnknown();
             try {
                 if (refreshOne(link, coupangApiClient.searchOrEmpty(keyword(link)))) found++;
                 else missed++;
                 if (link.saleUnknown()) unknown++;
+                if (link.saleUnknown() != unknownBefore) saleChanged = true;
                 coupangLinkRepository.save(link);
             } catch (Exception e) {
                 errors++;
                 log.warn("[CoupangRefresh] linkId={} — 쿠팡 API 실패, 직전 값 유지: {}", link.getId(), e.getMessage());
             }
         }
+        if (saleChanged) changed("refreshAll");
         log.info("[CoupangRefresh] 완료 — 전체 {}, 다시 검색됨 {}, 안 나옴 {}(판매 상태 확인 못 함 {}), API 실패 {}",
                 targets.size(), found, missed, unknown, errors);
         return AdminCoupangBulkSyncResponse.builder()
@@ -248,6 +269,11 @@ public class AdminCoupangService {
                 .successCount(found)
                 .failCount(missed + errors)
                 .build();
+    }
+
+    /** 판매처 필터(쿠팡 판매 중)에 닿는 변화 — 랭킹 · 홈 캐시를 다시 만들게 한다. 트랜잭션 안이면 커밋 뒤에 전달된다. */
+    private void changed(String reason) {
+        events.publishEvent(new com.example.nutriuniv.domain.ranking.event.RankingDataChangedEvent("coupang " + reason));
     }
 
     /** 검색 결과에서 연결한 쿠팡 상품(같은 상품 번호)을 찾아 값을 새로 받는다. 없으면 연속으로 안 나온 횟수를 올린다. */

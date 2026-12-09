@@ -8,6 +8,7 @@ import com.example.nutriuniv.domain.brand.entity.Brand;
 import com.example.nutriuniv.domain.brand.repository.BrandRepository;
 import com.example.nutriuniv.domain.product.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -24,6 +25,7 @@ public class BrandService {
 
     private final BrandRepository brandRepository;
     private final ProductRepository productRepository;
+    private final ApplicationEventPublisher events;
 
     // ── GET /brands ───────────────────────────────────────────────────────────────
 
@@ -77,6 +79,7 @@ public class BrandService {
 
     @Transactional
     public Long createBrand(BrandRequest request) {
+        events.publishEvent(new com.example.nutriuniv.domain.ranking.event.RankingDataChangedEvent("brand create"));
         if (request.getName() == null || request.getName().isBlank()) {
             throw new CustomException(ErrorCode.BAD_REQUEST, "브랜드명은 필수입니다.");
         }
@@ -91,6 +94,7 @@ public class BrandService {
 
     @Transactional
     public void updateBrand(Long brandId, BrandRequest request) {
+        events.publishEvent(new com.example.nutriuniv.domain.ranking.event.RankingDataChangedEvent("brand " + brandId));
         Brand brand = brandRepository.findById(brandId)
                 .orElseThrow(() -> new CustomException(ErrorCode.RESOURCE_NOT_FOUND, "존재하지 않는 브랜드입니다."));
 
@@ -110,6 +114,7 @@ public class BrandService {
 
     @Transactional
     public void deleteBrand(Long brandId) {
+        events.publishEvent(new com.example.nutriuniv.domain.ranking.event.RankingDataChangedEvent("brand delete " + brandId));
         Brand brand = brandRepository.findById(brandId)
                 .orElseThrow(() -> new CustomException(ErrorCode.RESOURCE_NOT_FOUND, "존재하지 않는 브랜드입니다."));
 

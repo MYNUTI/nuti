@@ -10,6 +10,7 @@ import com.example.nutriuniv.domain.category.repository.CategoryRepository;
 import com.example.nutriuniv.domain.brand.entity.Brand;
 import com.example.nutriuniv.domain.product.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +23,7 @@ public class CategoryService {
 
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
+    private final ApplicationEventPublisher events;
 
     // ── GET /categories ───────────────────────────────────────────────────────────
 
@@ -85,6 +87,7 @@ public class CategoryService {
 
     @Transactional
     public Long createCategory(CategoryRequest request) {
+        events.publishEvent(new com.example.nutriuniv.domain.ranking.event.RankingDataChangedEvent("category create"));
 
         if (request.getDepth() == null || request.getName() == null || request.getName().isBlank()) {
             throw new CustomException(ErrorCode.BAD_REQUEST, "name과 depth는 필수입니다.");
@@ -122,6 +125,7 @@ public class CategoryService {
 
     @Transactional
     public void updateCategory(Long categoryId, CategoryUpdateRequest request) {
+        events.publishEvent(new com.example.nutriuniv.domain.ranking.event.RankingDataChangedEvent("category " + categoryId));
         Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() -> new CustomException(ErrorCode.RESOURCE_NOT_FOUND, "존재하지 않는 카테고리입니다."));
 
@@ -132,6 +136,7 @@ public class CategoryService {
 
     @Transactional
     public void deleteCategory(Long categoryId) {
+        events.publishEvent(new com.example.nutriuniv.domain.ranking.event.RankingDataChangedEvent("category delete " + categoryId));
         Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() -> new CustomException(ErrorCode.RESOURCE_NOT_FOUND, "존재하지 않는 카테고리입니다."));
 

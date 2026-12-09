@@ -16,11 +16,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 랭킹 첫 화면(/rankings/leaders)의 필터 없는 조합(목표 2 × 칼로리 구간 4 = 8개)을 미리 만들어 둔다.
- * 한 조합 계산이 제품 전체를 훑어 요청마다 계산하기엔 무겁다.
+ * 자주 여는 화면을 미리 만들어 둔다 — 한 조합 계산이 제품 전체를 훑어 요청마다 계산하기엔 무겁다.
+ * <ul>
+ *   <li>랭킹 첫 화면(/rankings/leaders)의 필터 없는 조합(목표 2 × 칼로리 구간 4 = 8개)</li>
+ *   <li>대분류 화면(/rankings/overview)의 필터 없는 조합(대분류 × 목표 2, 칼로리 구간은 2000 — 몸 정보를 저장하지 않은 사람 모두)</li>
+ *   <li>홈(/home)의 판매처별 제품 수</li>
+ * </ul>
  * <ul>
  *   <li>서버가 뜬 뒤 30초에 처음 만든다</li>
- *   <li>5분마다 살펴 랭킹 데이터 버전(칩 통계 · 적재 · 등급 재계산, 최대 1시간)이 바뀌었거나 6시간이 지났으면 다시 만든다</li>
+ *   <li>5분마다 살펴 랭킹 데이터 버전(칩 통계 · 적재 · 등급 재계산 · 관리자 수정)이 바뀌었거나 6시간이 지났으면 다시 만든다</li>
  *   <li>다시 만드는 동안 요청은 직전 값을 쓴다. 계산은 전용 스레드 하나에서 돌려 다른 예약 작업을 막지 않는다</li>
  * </ul>
  */
@@ -74,11 +78,20 @@ public class LeaderWarmer {
                 }
             }
         }
-        if (ok == GoalType.values().length * EerBand.values().length) {   // 하나라도 실패하면 다음 5분에 다시
+        boolean extras = true;
+        int overviews = 0;
+        try {
+            overviews = rankingService.warmOverviews(EerBand.DEFAULT);
+            rankingService.homeSellerCounts();
+        } catch (Exception e) {
+            extras = false;
+            log.warn("[RANKING] 대분류 · 홈 미리 계산 실패", e);
+        }
+        if (extras && ok == GoalType.values().length * EerBand.values().length) {   // 하나라도 실패하면 다음 5분에 다시
             warmedAt = Instant.now();
             warmedLoad = load;
         }
-        log.info("[RANKING] 첫 화면 미리 계산 {}개 조합 ({}ms)", ok, System.currentTimeMillis() - started);
+        log.info("[RANKING] 미리 계산 — 첫 화면 {}개 · 대분류 {}개 조합 ({}ms)", ok, overviews, System.currentTimeMillis() - started);
     }
 
     @PreDestroy
