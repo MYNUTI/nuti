@@ -256,6 +256,7 @@ public class AdminCoupangService {
                 if (link.saleUnknown()) unknown++;
                 if (link.saleUnknown() != unknownBefore) saleChanged = true;
                 coupangLinkRepository.save(link);
+                productRepository.save(link.getProduct());   // 새로 받은 사진 — 트랜잭션 밖이라 명시적으로 저장
             } catch (Exception e) {
                 errors++;
                 log.warn("[CoupangRefresh] linkId={} — 쿠팡 API 실패, 직전 값 유지: {}", link.getId(), e.getMessage());
@@ -289,6 +290,10 @@ public class AdminCoupangService {
         }
         link.refreshFound(same.getProductName(), same.getProductUrl(), same.getProductImage(),
                 same.getProductPrice(), same.getIsRocket(), same.getIsFreeShipping());
+        // 제품 사진도 쿠팡 사진으로 — 화면은 products.image_url 을 쓴다. 연결(sync · review)할 때만 옮겨,
+        // 엑셀로 적재한 연결은 새로 받아도 사진이 비어 있었다(12-09 운영 products 사진 0개)
+        String image = same.getProductImage();
+        if (image != null && !image.isBlank() && link.getProduct() != null) link.getProduct().updateImageUrl(image);
         return true;
     }
 
