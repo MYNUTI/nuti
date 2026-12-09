@@ -44,7 +44,9 @@ public class ProductSearchRepository {
         List<Object> args = new ArrayList<>();
         String rawLike = "%" + SearchNormalizer.escapeLike(raw) + "%";
         parts.add("p.name ILIKE ?");             args.add(rawLike);
-        parts.add("b.name ILIKE ?");             args.add(rawLike);
+        // 브랜드 이름 — 맞는 브랜드 id 를 먼저 구해(InitPlan) products 쪽 조건으로. b.name 을 OR 에 두면 조인 뒤에만 걸러져
+        // 이름 인덱스(trgm)를 못 쓰고 products 전체를 훑는다(12-09 운영 「신라면」 1.9초)
+        parts.add("p.brand_id = ANY (ARRAY(SELECT bb.id FROM brands bb WHERE bb.name ILIKE ?))");   args.add(rawLike);
         parts.add("p.name_normalized LIKE ?");   args.add("%" + SearchNormalizer.escapeLike(normalized) + "%");
         if (chosung != null && !chosung.isEmpty()) {
             parts.add("p.name_chosung LIKE ?");  args.add("%" + SearchNormalizer.escapeLike(chosung) + "%");

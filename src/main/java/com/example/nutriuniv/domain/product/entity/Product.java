@@ -15,7 +15,11 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "products",
-        indexes = @Index(name = "idx_products_category", columnList = "category_id"))
+        indexes = {
+                @Index(name = "idx_products_category", columnList = "category_id"),
+                // 검색의 브랜드 조건(brand_id = ANY(...)) — 이름 trgm 인덱스와 BitmapOr 로 합쳐진다
+                @Index(name = "idx_products_brand", columnList = "brand_id")
+        })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @EntityListeners(AuditingEntityListener.class)
