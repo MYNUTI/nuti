@@ -55,7 +55,8 @@ public class CoupangLink {
     @Column(name = "coupang_product_name", length = 255)
     private String coupangProductName;
 
-    @Column(name = "coupang_image_url", length = 500)
+    // 쿠팡 파트너스 응답의 사진 주소는 500자를 넘는다(12-03 가격 새로 받기 실패) — ColumnWidthMigration 이 넓힌다
+    @Column(name = "coupang_image_url", length = 2000)
     private String coupangImageUrl;
 
     @Column(name = "product_price")

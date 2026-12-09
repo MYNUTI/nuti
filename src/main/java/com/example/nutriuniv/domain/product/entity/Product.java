@@ -72,7 +72,8 @@ public class Product {
     @Column(nullable = false, length = 255)
     private String name;
 
-    @Column(name = "image_url", length = 500)
+    // 쿠팡 연결 때 쿠팡 사진 주소를 그대로 받는다 — coupang_links.coupang_image_url 과 같은 길이
+    @Column(name = "image_url", length = 2000)
     private String imageUrl;
 
     @Column(name = "nutrition_score", precision = 5, scale = 2)

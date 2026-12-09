@@ -19,6 +19,8 @@ import java.util.Map;
  *       hash 대상이라 자르지 않고 그대로 담는다 — varchar 20 → 255</li>
  *   <li>1회 제공량 영양값: 원천에 10만이 넘는 값이 있다(11-25 파일 3,820행, 최대 1,200만 — 나트륨 · 열량이 대부분).
  *       numeric(8,3)(최대 99,999.999)에 안 들어가 제품 전체가 실패했다 — numeric(12,3). 100g당 값은 넘는 행이 없어 그대로</li>
+ *   <li>쿠팡 사진 주소: 쿠팡 파트너스 응답의 사진 주소가 500자를 넘어 가격 새로 받기가 저장에 실패했다(12-03) —
+ *       coupang_links.coupang_image_url · products.image_url varchar 500 → 2000</li>
  * </ul>
  * 지금 길이 · 자릿수가 목표보다 작을 때만 바꾼다. 소수 자릿수(scale)는 그대로 두고 넓히기만 한다.
  */
@@ -43,7 +45,9 @@ public class ColumnWidthMigration implements ApplicationRunner {
     static {
         List<Widen> cols = new java.util.ArrayList<>(List.of(
                 new Widen("products", "report_no", "varchar", 255),
-                new Widen("product_staging", "report_no", "varchar", 255)));
+                new Widen("product_staging", "report_no", "varchar", 255),
+                new Widen("coupang_links", "coupang_image_url", "varchar", 2000),
+                new Widen("products", "image_url", "varchar", 2000)));
         for (String c : SERVING_NUTRIENTS) cols.add(new Widen("product_nutrients", c, "numeric", 12));
         COLUMNS = List.copyOf(cols);
     }
