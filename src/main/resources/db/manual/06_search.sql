@@ -12,6 +12,12 @@ CREATE INDEX IF NOT EXISTS idx_products_name_normalized_trgm ON products USING g
 CREATE INDEX IF NOT EXISTS idx_products_name_trgm            ON products USING gin (name gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS idx_products_name_chosung_trgm    ON products USING gin (name_chosung gin_trgm_ops);
 
+-- [권장] pg_bigm 두 글자 인덱스 — trgm 은 「우유」 같은 두 글자 LIKE 에 인덱스를 거의 못 써 전체를 훑는다(12-09 운영 3.1초 → 0.16초).
+--        부팅 때 SearchIndexInitializer 가 없으면 만든다(확장을 못 켜면 건너뜀).
+CREATE EXTENSION IF NOT EXISTS pg_bigm;
+CREATE INDEX IF NOT EXISTS idx_products_name_normalized_bigm ON products USING gin (name_normalized gin_bigm_ops);
+CREATE INDEX IF NOT EXISTS idx_products_name_chosung_bigm    ON products USING gin (name_chosung gin_bigm_ops);
+
 -- [확인] 색인 백필이 끝났는지 (0 이어야 한다)
 -- SELECT COUNT(*) FROM products WHERE name_normalized IS NULL;
 

@@ -43,7 +43,10 @@ public class ProductSearchRepository {
         List<String> parts = new ArrayList<>();
         List<Object> args = new ArrayList<>();
         String rawLike = "%" + SearchNormalizer.escapeLike(raw) + "%";
-        parts.add("p.name ILIKE ?");             args.add(rawLike);
+        // 제품 이름은 name_normalized 로만 찾는다 — 정규화는 글자를 빼고 소문자로 바꾸기만 해서, 이름에 검색어가 들어 있으면
+        // 정규화한 이름에도 정규화한 검색어가 들어 있다(p.name ILIKE 는 같은 행을 더 찾지 못한다).
+        // name_normalized 의 두 글자(bigm) 인덱스는 「우유」 같은 두 글자도 찾지만, p.name 의 세 글자(trgm) 인덱스는 못 찾아
+        // 두 글자 검색어가 products 전체를 훑었다(12-09 운영 「우유」 3.1초)
         // 브랜드 이름 — 맞는 브랜드 id 를 먼저 구해(InitPlan) products 쪽 조건으로. b.name 을 OR 에 두면 조인 뒤에만 걸러져
         // 이름 인덱스(trgm)를 못 쓰고 products 전체를 훑는다(12-09 운영 「신라면」 1.9초)
         parts.add("p.brand_id = ANY (ARRAY(SELECT bb.id FROM brands bb WHERE bb.name ILIKE ?))");   args.add(rawLike);
