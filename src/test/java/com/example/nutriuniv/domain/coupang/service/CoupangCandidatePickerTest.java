@@ -68,6 +68,18 @@ class CoupangCandidatePickerTest {
     }
 
     @Test
+    void 새로_받으면_제품_사진도_쿠팡_사진으로_바꾸고_사진이_없으면_그대로_둔다() {
+        CoupangLink link = linked();
+        CoupangProductData found = item(7, "곰곰 닭가슴살, 100g, 10개", 19900);
+        found.setProductImage("https://ads-partners.coupang.com/image1/a");
+        assertTrue(AdminCoupangService.refreshOne(link, data(found)));
+        assertEquals("https://ads-partners.coupang.com/image1/a", link.getProduct().getImageUrl());
+
+        assertTrue(AdminCoupangService.refreshOne(link, data(item(7, "곰곰 닭가슴살, 100g, 10개", 19900))));   // 응답에 사진 없음
+        assertEquals("https://ads-partners.coupang.com/image1/a", link.getProduct().getImageUrl());
+    }
+
+    @Test
     void 두_번_이어서_안_나오면_판매_상태_확인_못_함_직전_판매가는_그대로() {
         CoupangLink link = linked();
         assertFalse(AdminCoupangService.refreshOne(link, data(item(9, "다른 것"))));
