@@ -35,6 +35,7 @@ import com.example.nutriuniv.domain.product.specification.ProductSpecification;
 import com.example.nutriuniv.domain.product.util.BarcodeNormalizer;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -74,6 +75,7 @@ public class ProductService {
     private final ProductResultService productResultService;
     private final ProductChangeLogRepository productChangeLogRepository;
     private final ProductBarcodeService productBarcodeService;
+    private final ApplicationEventPublisher events;
 
     // ── 일반 유저: 상품 목록 조회 ─────────────────────────────────────────────────
 
@@ -243,6 +245,7 @@ public class ProductService {
     /** @param adminUserId 수정 이력에 남길 관리자 — 컨트롤러가 Actor 에서 넘긴다 */
     @Transactional
     public void updateProduct(Long productId, AdminProductUpdateRequest request, Long adminUserId) {
+        events.publishEvent(new com.example.nutriuniv.domain.ranking.event.RankingDataChangedEvent("product " + productId));
 
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new CustomException(ErrorCode.RESOURCE_NOT_FOUND));
@@ -307,6 +310,7 @@ public class ProductService {
 
     @Transactional
     public void deactivateProduct(Long productId) {
+        events.publishEvent(new com.example.nutriuniv.domain.ranking.event.RankingDataChangedEvent("product deactivate " + productId));
 
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new CustomException(ErrorCode.RESOURCE_NOT_FOUND));
@@ -322,6 +326,7 @@ public class ProductService {
 
     @Transactional
     public void resetAll() {
+        events.publishEvent(new com.example.nutriuniv.domain.ranking.event.RankingDataChangedEvent("product resetAll"));
         entityManager.createNativeQuery("TRUNCATE TABLE product_grades").executeUpdate();   // 사전계산 등급 — products FK 가 없어 명시적으로 비운다
         entityManager.createNativeQuery("TRUNCATE TABLE user_favorites RESTART IDENTITY CASCADE").executeUpdate();
         entityManager.createNativeQuery("TRUNCATE TABLE review_images RESTART IDENTITY CASCADE").executeUpdate();

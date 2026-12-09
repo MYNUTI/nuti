@@ -124,10 +124,8 @@ public class RankingService {
         Owner owner = ownerResolver.resolveOrNull(actor);
         int slot = EerBand.slot(goal, band);
 
-        // 열린 칩 전부의 상위 3개를 쿼리 한 번으로 (칩마다 목록 + 개수를 돌리면 간편식처럼 칩이 많은 대분류는 10초를 넘었다)
-        List<Category> open = tabs(tree, major).stream().filter(c -> chipStats.stat(c.getId()).open()).toList();
-        Map<Long, List<Long>> tops = cache.get(List.of("overview", major.getId(), goal, slot, filters), chipStats.version(),
-                () -> listQuery.topPerChip(open.stream().map(Category::getId).toList(), filters, goal, slot, OVERVIEW_TOP));
+        List<Category> open = openTabs(tree, major);
+        Map<Long, List<Long>> tops = overviewTops(major, open, goal, slot, filters);
 
         List<Group> groups = new ArrayList<>();
         for (Category c : open) {
@@ -136,6 +134,42 @@ public class RankingService {
             groups.add(new Group(info(c), coverage(c), ranked(cardService.cards(ids, goal, band, owner, ListSort.SCORE), 0, ListSort.SCORE, goal, () -> 0L)));
         }
         return new OverviewResponse(major.getCode(), major.getName(), goal.name(), band.kcal(), groups);
+    }
+
+    /** 열린 칩 전부의 상위 3개를 쿼리 한 번으로 (칩마다 목록 + 개수를 돌리면 간편식처럼 칩이 많은 대분류는 10초를 넘었다). */
+    private Map<Long, List<Long>> overviewTops(Category major, List<Category> open, GoalType goal, int slot, Filters filters) {
+        return cache.get(List.of("overview", major.getId(), goal, slot, filters), chipStats.version(),
+                () -> listQuery.topPerChip(open.stream().map(Category::getId).toList(), filters, goal, slot, OVERVIEW_TOP));
+    }
+
+    private List<Category> openTabs(Tree tree, Category major) {
+        return tabs(tree, major).stream().filter(c -> chipStats.stat(c.getId()).open()).toList();
+    }
+
+    /**
+     * 필터 없는 대분류 화면 전부(대분류 × 목표, 칼로리 구간 하나)를 미리 계산해 캐시에 둔다 (LeaderWarmer).
+     * 처음 여는 사람이 0.7~1.6초 기다리던 것을 없앤다. 이미 같은 버전으로 들고 있으면 건너뛴다.
+     */
+    @Transactional(readOnly = true)
+    public int warmOverviews(EerBand band) {
+        Tree tree = tree();
+        int n = 0;
+        for (Category major : tree.majors()) {
+            List<Category> open = openTabs(tree, major);
+            for (GoalType goal : GoalType.values()) {
+                overviewTops(major, open, goal, EerBand.slot(goal, band), Filters.NONE);
+                n++;
+            }
+        }
+        return n;
+    }
+
+    // ── 홈 판매처 개수 ────────────────────────────────────────────────────────────
+
+    /** 홈(HOME_001)의 판매처별 순위 대상 제품 수 — 제품 전체를 세 0.7~1.4초라 랭킹 데이터 버전이 바뀔 때만 다시 센다. */
+    public Map<Seller, Long> homeSellerCounts() {
+        return cache.get(List.of("home-sellers"), chipStats.version(),
+                () -> listQuery.sellerCounts(Scope.all(), true));
     }
 
     // ── GET /rankings/leaders ─────────────────────────────────────────────────────
