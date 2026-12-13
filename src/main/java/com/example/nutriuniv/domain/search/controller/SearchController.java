@@ -29,7 +29,8 @@ public class SearchController {
     // GET /search
     @Operation(summary = "이름 검색 (v3 SRCH_001)",
             description = "이름 · 브랜드 · 공백 무시 · 초성 일치와 비슷한 이름(pg_trgm) · 동의어를 묶음 없이 한 목록으로 줍니다. " +
-                    "sort: SCORE(기본, 점수 높은 순 → 이름순, 점수 없음 맨 뒤) · POPULAR · CALORIES_LOW · PROTEIN_HIGH · SUGAR_LOW(100g·100mL당, 값 없음 맨 뒤). " +
+                    "sort: SCORE(기본, 점수 높은 순 → 이름순, 점수 없음 맨 뒤) · POPULAR(조회수 + 저장 수×3) · " +
+                    "CALORIES_LOW · PROTEIN_HIGH · SUGAR_LOW(100g·100mL당, 값 없음 맨 뒤). " +
                     "검색어가 제품 이름 전체와 같으면 pinned(첫 페이지 맨 위 한 칸), 중분류 이름과 같으면 category. " +
                     "카드는 두 목표 점수 · 등급과 goal 기준 태그 2개(영양소 정렬이면 sortValue). 단종 · 생산 중단도 배지로 포함. " +
                     "goal 은 저장하지 않습니다(없으면 WEIGHT_LOSS). 0건이면 didYouMean · sameCategoryTop. page 0부터, size 기본 20.")

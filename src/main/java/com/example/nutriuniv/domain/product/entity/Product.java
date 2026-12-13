@@ -98,6 +98,11 @@ public class Product {
     @Column(name = "view_count", nullable = false)
     private int viewCount = 0;
 
+    // 저장 수 (인기순 · ListSort.POPULAR) — SaveCountRefresher 가 저장 표(user_favorites)에서 10분마다 다시 센다.
+    // JPA INSERT/UPDATE 에서 뺀다: 조회수 +1 같은 엔티티 저장이 읽어 둔 옛 값으로 덮어쓰지 않게. 새 제품은 DB 기본값 0
+    @Column(name = "save_count", nullable = false, columnDefinition = "integer default 0", insertable = false, updatable = false)
+    private int saveCount;
+
     // 수동 수정 보호 (기능명세서 10.4 「수정한 값이 다음 적재 때 덮어쓰이지 않게」) — TRUE 면 재적재가 이 제품 행을 건너뛴다.
     // 관리자 상품·영양성분 수정과 제보 처리 완료(DONE)가 켠다. 해제는 PATCH /admin/products/{id} 의 manuallyCorrected=false
     @Column(name = "manually_corrected", nullable = false, columnDefinition = "boolean default false")

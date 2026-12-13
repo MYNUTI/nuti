@@ -9,7 +9,8 @@ import com.example.nutriuniv.domain.grade.calc.NutrientEvaluator.Fact;
  * <ul>
  *   <li>같은 점수면 이름순. 등급 없음은 맨 뒤</li>
  *   <li>영양소 정렬은 100g(음료 100mL)당 값. 그 값이 없거나 등급이 없으면 맨 뒤, 값이 같으면 점수 → 이름순</li>
- *   <li>인기순: 행동 가중합이 모이기 전(임시)은 쿠팡에 연결된 제품 먼저, 그 안에서 점수순</li>
+ *   <li>인기순: 조회수 + 저장 수 × {@link #SAVE_WEIGHT}. 같으면 점수 → 이름순.
+ *       저장 수는 products.save_count — SaveCountRefresher 가 10분마다 저장 표에서 다시 센다(요청마다 세면 느리다)</li>
  * </ul>
  */
 public enum ListSort {
@@ -18,6 +19,12 @@ public enum ListSort {
     CALORIES_LOW(Fact.CALORIES, "ASC", "칼로리 낮은 순"),
     PROTEIN_HIGH(Fact.PROTEIN, "DESC", "단백질 많은 순"),
     SUGAR_LOW(Fact.SUGAR, "ASC", "당류 적은 순");
+
+    /** 인기 점수에서 저장 1건 = 조회 몇 번. */
+    public static final int SAVE_WEIGHT = 3;
+
+    /** 인기 점수. */
+    static final String POPULARITY = "(p.view_count + " + SAVE_WEIGHT + " * p.save_count)";
 
     private final Fact nutrient;
     private final String direction;
@@ -35,12 +42,14 @@ public enum ListSort {
     /** 영양소 정렬인가 — 카드 태그 한 줄을 그 값으로 바꾼다. */
     public boolean byNutrient() { return nutrient != null; }
 
-    /** ORDER BY 절. 별칭: p(products) · pn(product_nutrients) · pg(product_grades) · cl(coupang_links). */
+    /**
+     * ORDER BY 절. 별칭: p(products) · pn(product_nutrients) · pg(product_grades) · cl(coupang_links).
+     */
     public String orderBy() {
         String tail = "pg.score DESC, p.name, p.id";
         return switch (this) {
             case SCORE -> "(pg.score IS NULL), " + tail;
-            case POPULAR -> "(pg.score IS NULL), " + Seller.COUPANG_ON_SALE + " DESC, " + tail;
+            case POPULAR -> "(pg.score IS NULL), " + POPULARITY + " DESC, " + tail;
             default -> {
                 String col = "pn." + column(nutrient);
                 yield "(pg.score IS NULL OR " + col + " IS NULL), " + col + " " + direction + ", " + tail;
