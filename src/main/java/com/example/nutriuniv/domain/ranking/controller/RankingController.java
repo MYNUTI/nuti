@@ -2,6 +2,7 @@ package com.example.nutriuniv.domain.ranking.controller;
 
 import com.example.nutriuniv.common.response.CommonResponse;
 import com.example.nutriuniv.common.security.Actor;
+import com.example.nutriuniv.domain.product.enums.ListSort;
 import com.example.nutriuniv.domain.ranking.dto.RankingDtos.BrandListResponse;
 import com.example.nutriuniv.domain.ranking.dto.RankingDtos.CategoriesResponse;
 import com.example.nutriuniv.domain.ranking.dto.RankingDtos.FilterSheetResponse;
@@ -38,14 +39,15 @@ public class RankingController {
     }
 
     @Operation(summary = "칩 순위 (SRCH_007)",
-            description = "분석 완료 · 생산 중 제품을 goal 점수 높은 순(같으면 이름순)으로. sort 5가지(SCORE·POPULAR·CALORIES_LOW·PROTEIN_HIGH·SUGAR_LOW, 영양소는 100g·100mL당). " +
-                    "rank 는 지금 정렬의 순번. coverage = 「000개 중 000개 점수 있음」. 열리지 않은 칩 404 RANKING_NOT_OPEN. goal 은 저장하지 않습니다." + FILTER_DOC)
+            description = "분석 완료 · 생산 중 제품의 순위. 정렬은 sort 파라미터 설명을 보세요. " +
+                    "rank: SCORE 면 같은 점수는 같은 순위(1, 1, 3), 다른 정렬은 1부터 차례 번호. " +
+                    "coverage = 「000개 중 000개 점수 있음」. 열리지 않은 칩 404 RANKING_NOT_OPEN. goal 은 저장하지 않습니다." + FILTER_DOC)
     @GetMapping("/rankings")
     public ResponseEntity<CommonResponse<RankingResponse>> ranking(
             Actor actor,
             @Parameter(description = "칩 코드 (중분류 4자리 · 합산 칩)") @RequestParam(required = false) String category,
             @Parameter(description = "WEIGHT_LOSS | MUSCLE_GAIN") @RequestParam(required = false) String goal,
-            @RequestParam(required = false) String sort,
+            @Parameter(description = ListSort.API_DOC) @RequestParam(required = false) String sort,
             @RequestParam(required = false) List<String> brands,
             @RequestParam(required = false) List<String> nutrients,
             @RequestParam(required = false) List<String> sellers,

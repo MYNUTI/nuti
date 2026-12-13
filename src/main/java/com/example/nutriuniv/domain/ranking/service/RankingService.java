@@ -40,6 +40,7 @@ import java.util.Map;
  *   <li>탭 순서: 그 칩에 보이는 제품(소속 + 같이 보이는 제품)이 많은 순, 같으면 시드 순서</li>
  *   <li>필터: 판매처 · 브랜드 · 영양성분 탭끼리 AND, 탭 안 값끼리 OR</li>
  *   <li>목표는 요청으로만 받는다(저장 · 기록하지 않음). 없으면 감량</li>
+ *   <li>인기순은 {@link #POPULAR_REFRESH_MINUTES}분마다 다시 센다. 추천순은 사람마다 달라 캐시에 두지 않는다</li>
  * </ul>
  */
 @Service
@@ -51,6 +52,8 @@ public class RankingService {
     /** 랭킹 첫 화면 — 대분류마다 1위를 보일 중분류 수. */
     public static final int LEADER_CHIPS = 3;
     public static final int TOP_BRANDS = 8;
+    /** 인기순은 조회 · 저장이 계속 바뀌므로 랭킹 데이터 버전과 별개로 이 주기마다 다시 센다. */
+    public static final long POPULAR_REFRESH_MINUTES = 10;
 
     private final KcalBandResolver kcalBandResolver;
     private final CategoryRepository categoryRepository;
@@ -103,7 +106,9 @@ public class RankingService {
         Owner owner = ownerResolver.resolveOrNull(actor);
 
         int slot = EerBand.slot(goal, band);
-        ProductListQuery.Page hits = cache.get(List.of("ranking", chip.getId(), goal, slot, sort, filters, page, size), chipStats.version(),
+        ProductListQuery.Page hits = sort.personal()
+                ? listQuery.page(Scope.chip(chip.getId()), true, filters, goal, slot, sort, owner, null, size, page * size)
+                : cache.get(List.of("ranking", chip.getId(), goal, slot, sort, filters, page, size, freshness(sort)), chipStats.version(),
                 () -> listQuery.page(Scope.chip(chip.getId()), true, filters, goal, slot, sort, null, size, page * size));
         List<ProductCard> cards = cardService.cards(hits.ids(), goal, band, owner, sort);
         return new RankingResponse(info(chip), goal.name(), band.kcal(), sort.name(), sort.label(), coverage(chip),
@@ -462,5 +467,10 @@ public class RankingService {
 
     private static GoalType goal(String raw) {
         return raw == null || raw.isBlank() ? GoalType.DEFAULT : GoalType.from(raw);
+    }
+
+    /** 캐시 키에 넣는 값 — 인기순이면 지금 {@link #POPULAR_REFRESH_MINUTES}분 구간 번호, 그 밖은 0. */
+    static long freshness(ListSort sort) {
+        return sort == ListSort.POPULAR ? System.currentTimeMillis() / (POPULAR_REFRESH_MINUTES * 60_000) : 0L;
     }
 }
