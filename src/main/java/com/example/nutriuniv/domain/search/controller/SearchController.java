@@ -2,6 +2,7 @@ package com.example.nutriuniv.domain.search.controller;
 
 import com.example.nutriuniv.common.response.CommonResponse;
 import com.example.nutriuniv.common.security.Actor;
+import com.example.nutriuniv.domain.product.enums.ListSort;
 import com.example.nutriuniv.domain.search.dto.PopularKeywordResponse;
 import com.example.nutriuniv.domain.search.dto.SearchResponse;
 import com.example.nutriuniv.domain.search.dto.SearchSuggestionResponse;
@@ -29,9 +30,8 @@ public class SearchController {
     // GET /search
     @Operation(summary = "이름 검색 (v3 SRCH_001)",
             description = "이름 · 브랜드 · 공백 무시 · 초성 일치와 비슷한 이름(pg_trgm) · 동의어를 묶음 없이 한 목록으로 줍니다. " +
-                    "sort: SCORE(기본, 점수 높은 순 → 이름순, 점수 없음 맨 뒤) · POPULAR(조회수 + 저장 수×3) · " +
-                    "CALORIES_LOW · PROTEIN_HIGH · SUGAR_LOW(100g·100mL당, 값 없음 맨 뒤). " +
-                    "검색어가 제품 이름 전체와 같으면 pinned(첫 페이지 맨 위 한 칸), 중분류 이름과 같으면 category. " +
+                    "정렬은 sort 파라미터 설명을 보세요. " +
+                    "검색어가 제품 이름 전체와 같으면 pinned(첫 페이지 맨 위 한 칸 — 정렬과 상관없이 늘 맨 위, items 에는 없음), 중분류 이름과 같으면 category. " +
                     "카드는 두 목표 점수 · 등급과 goal 기준 태그 2개(영양소 정렬이면 sortValue). 단종 · 생산 중단도 배지로 포함. " +
                     "goal 은 저장하지 않습니다(없으면 WEIGHT_LOSS). 0건이면 didYouMean · sameCategoryTop. page 0부터, size 기본 20.")
     @GetMapping("/search")
@@ -39,7 +39,7 @@ public class SearchController {
             Actor actor,
             @Parameter(description = "검색어 (최대 30자)") @RequestParam(required = false) String q,
             @Parameter(description = "WEIGHT_LOSS | MUSCLE_GAIN (선택)") @RequestParam(required = false) String goal,
-            @Parameter(description = "SCORE | POPULAR | CALORIES_LOW | PROTEIN_HIGH | SUGAR_LOW") @RequestParam(required = false) String sort,
+            @Parameter(description = ListSort.API_DOC) @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(CommonResponse.success(productSearchService.search(q, goal, sort, page, size, actor)));

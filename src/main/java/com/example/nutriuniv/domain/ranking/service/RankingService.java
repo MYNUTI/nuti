@@ -40,7 +40,7 @@ import java.util.Map;
  *   <li>탭 순서: 그 칩에 보이는 제품(소속 + 같이 보이는 제품)이 많은 순, 같으면 시드 순서</li>
  *   <li>필터: 판매처 · 브랜드 · 영양성분 탭끼리 AND, 탭 안 값끼리 OR</li>
  *   <li>목표는 요청으로만 받는다(저장 · 기록하지 않음). 없으면 감량</li>
- *   <li>인기순은 {@link #POPULAR_REFRESH_MINUTES}분마다 다시 센다</li>
+ *   <li>인기순은 {@link #POPULAR_REFRESH_MINUTES}분마다 다시 센다. 추천순은 사람마다 달라 캐시에 두지 않는다</li>
  * </ul>
  */
 @Service
@@ -106,7 +106,9 @@ public class RankingService {
         Owner owner = ownerResolver.resolveOrNull(actor);
 
         int slot = EerBand.slot(goal, band);
-        ProductListQuery.Page hits = cache.get(List.of("ranking", chip.getId(), goal, slot, sort, filters, page, size, freshness(sort)), chipStats.version(),
+        ProductListQuery.Page hits = sort.personal()
+                ? listQuery.page(Scope.chip(chip.getId()), true, filters, goal, slot, sort, owner, null, size, page * size)
+                : cache.get(List.of("ranking", chip.getId(), goal, slot, sort, filters, page, size, freshness(sort)), chipStats.version(),
                 () -> listQuery.page(Scope.chip(chip.getId()), true, filters, goal, slot, sort, null, size, page * size));
         List<ProductCard> cards = cardService.cards(hits.ids(), goal, band, owner, sort);
         return new RankingResponse(info(chip), goal.name(), band.kcal(), sort.name(), sort.label(), coverage(chip),

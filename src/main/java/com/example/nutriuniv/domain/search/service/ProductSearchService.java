@@ -31,9 +31,10 @@ import java.util.Optional;
 /**
  * 이름 검색 (v3 SRCH_001 · SRCH_004 · SRCH_005).
  * <ul>
- *   <li>정확 · 부분 일치(이름 · 브랜드 · 공백 무시 · 초성)와 비슷한 이름(pg_trgm) · 사전 동의어를 한 목록으로 — 정렬 5가지, 20개씩</li>
+ *   <li>정확 · 부분 일치(이름 · 브랜드 · 공백 무시 · 초성)와 비슷한 이름(pg_trgm) · 사전 동의어를 한 목록으로 — 정렬 6가지, 20개씩</li>
  *   <li>목표는 요청으로만 받는다(저장 · 기록하지 않음). 없으면 감량. 카드는 두 목표 점수를 다 싣는다</li>
  *   <li>단종 · 생산 중단 · 점수 없음도 결과에 넣는다(배지). 점수 없음은 맨 뒤</li>
+ *   <li>추천순은 계정 · 기기의 본 · 저장 기록으로 순서를 정한다(기록 없으면 인기순)</li>
  * </ul>
  */
 @Service
@@ -82,7 +83,7 @@ public class ProductSearchService {
 
         // 이름 전체 일치 — 정렬과 상관없이 맨 위 한 칸
         Long pinnedId = chosung == null ? searchRepository.pinnedId(normalized, goal, slot).orElse(null) : null;
-        ProductListQuery.Page hits = listQuery.page(scope, false, ProductListQuery.Filters.NONE, goal, slot, sort,
+        ProductListQuery.Page hits = listQuery.page(scope, false, ProductListQuery.Filters.NONE, goal, slot, sort, owner,
                 pinnedId, size, page * size);
 
         List<Long> ids = new ArrayList<>(hits.ids());
