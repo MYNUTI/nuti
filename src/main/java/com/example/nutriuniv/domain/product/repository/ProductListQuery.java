@@ -238,6 +238,11 @@ public class ProductListQuery {
             return score == null ? 0 : above(own, score.doubleValue());
         }
 
+        /** 점수가 있는 같은 중분류 순위 대상 수 — 단종 제품이 1위일 때 보일 다음 순위 제품 수(RSLT_010). */
+        public long ownCount() {
+            return own.length;
+        }
+
         private static long above(double[] sorted, double s) {
             int lo = 0, hi = sorted.length;               // s 보다 큰 첫 위치
             while (lo < hi) {
@@ -417,9 +422,20 @@ public class ProductListQuery {
 
     /** 같은 중분류에서 점수가 score 보다 높은 순위 대상 제품 — 점수 높은 순 → 이름순. */
     public Page better(long categoryId, GoalType goal, int slot, java.math.BigDecimal score, long excludeId, int limit, int offset) {
+        return sameCategory(categoryId, goal, slot, score, excludeId, limit, offset);
+    }
+
+    /**
+     * 같은 중분류 순위 대상, 점수 높은 순. above 가 있으면 그보다 점수가 높은 제품만(더 맞는 제품 · COMP_001),
+     * null 이면 전부(단종 제품이 1위일 때의 다음 순위 제품 · RSLT_010).
+     */
+    public Page sameCategory(long categoryId, GoalType goal, int slot, java.math.BigDecimal above, long excludeId, int limit, int offset) {
         String base = " FROM products p JOIN product_grades pg ON pg.product_id = p.id AND pg.goal = ? AND pg.eer_band = ?"
-                + " WHERE p.is_active = TRUE AND " + RANKABLE + " AND p.category_id = ? AND p.id <> ? AND pg.score > ?";
-        Object[] args = {goal.name(), slot, categoryId, excludeId, score};
+                + " WHERE p.is_active = TRUE AND " + RANKABLE + " AND p.category_id = ? AND p.id <> ?"
+                + (above == null ? "" : " AND pg.score > ?");
+        Object[] args = above == null
+                ? new Object[]{goal.name(), slot, categoryId, excludeId}
+                : new Object[]{goal.name(), slot, categoryId, excludeId, above};
         Long total = jdbcTemplate.queryForObject("SELECT COUNT(*)" + base, Long.class, args);
         List<Object> pageArgs = new ArrayList<>(List.of(args));
         pageArgs.add(limit);

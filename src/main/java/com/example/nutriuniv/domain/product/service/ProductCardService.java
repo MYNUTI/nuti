@@ -107,6 +107,16 @@ public class ProductCardService {
         return new ProductCard.BetterChoice(count > 0 ? "AVAILABLE" : "NONE", count);
     }
 
+    /**
+     * 결과 화면 · 더 맞는 제품 목록의 판정. 단종 · 생산 중단 제품은 등급과 상관없이 「더 맞는 제품」 칸을 둔다(RSLT_010):
+     * 점수가 더 높은 같은 종류 제품이 있으면 AVAILABLE, 없으면(같은 종류 1위) 다음 순위 제품 수로 NEXT_RANK, 그것도 없으면 NONE.
+     */
+    public static ProductCard.BetterChoice better(String grade, long count, boolean discontinued, long nextRankCount) {
+        if (!discontinued) return better(grade, count);
+        if (count > 0) return new ProductCard.BetterChoice("AVAILABLE", count);
+        return nextRankCount > 0 ? new ProductCard.BetterChoice("NEXT_RANK", nextRankCount) : new ProductCard.BetterChoice("NONE", 0);
+    }
+
     /** 성분값 행 (비교 · 더 맞는 제품의 100g 차이). */
     public Map<Long, Row> rows(Collection<Long> ids) {
         if (ids.isEmpty()) return Map.of();

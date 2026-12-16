@@ -41,8 +41,12 @@ public record ProductCard(
 
     public record SortValue(@Schema(allowableValues = {"CALORIES", "PROTEIN", "SUGAR"}) String nutrient, BigDecimal value, @Schema(allowableValues = {"kcal", "g"}) String unit, @Schema(allowableValues = {"100g", "100mL"}) String basis, String text) {}
 
-    /** TOP: 이미 A · B / AVAILABLE: 더 맞는 제품 count 개 / NONE: C~E 인데 후보 0개. 점수가 없으면 카드에 없다. */
-    public record BetterChoice(@Schema(allowableValues = {"TOP", "AVAILABLE", "NONE"}) String status, long count) {}
+    /**
+     * TOP: 이미 A · B / AVAILABLE: 더 맞는 제품 count 개 / NONE: C~E 인데 후보 0개(단종이면 다음 순위도 0개) /
+     * NEXT_RANK: 단종 제품이 같은 종류 1위라 다음 순위 제품 count 개를 대신 보임(결과 화면 · 더 맞는 제품 목록만 · RSLT_010).
+     * 점수가 없으면 카드에 없다.
+     */
+    public record BetterChoice(@Schema(allowableValues = {"TOP", "AVAILABLE", "NONE", "NEXT_RANK"}) String status, long count) {}
 
     public ProductCard withBetter(BetterChoice b) {
         return new ProductCard(productId, name, brandLine, imageUrl, state, stateLabel, goals, tags, tagDetails, sortValue, b, saved);

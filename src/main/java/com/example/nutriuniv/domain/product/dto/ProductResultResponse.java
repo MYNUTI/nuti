@@ -18,6 +18,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *   <li>goals: 두 목표(감량 · 근육 증가)를 한 번에. 점수가 없는 제품(NO_SCORE 등)이면 빈 배열</li>
  *   <li>nutrients: 성분표 순서. 값이 없으면 value = null · missing = true (0 과 구분)</li>
  *   <li>per100g 의 단계(level)가 좋은 점 · 아쉬운 점을 고른다. basis 가 「100mL」이면 100mL 기준</li>
+ *   <li>성분 % · 평가 말 · 아쉬운 점은 dailyBasis 기준 — 내 몸에 맞춘 사람은 내 하루 기준, 그 밖은 1일 기준치(CORE_004 · CORE_008 11-30).
+ *       점수는 dailyBasis 와 상관없다</li>
  * </ul>
  */
 public record ProductResultResponse(
@@ -33,6 +35,7 @@ public record ProductResultResponse(
         @Schema(allowableValues = {"100g", "100mL"}) String basis,               // 100g | 100mL
         int kcalBand,               // 감량 점수에 쓴 하루 칼로리 구간
         boolean bodyApplied,        // 저장한 몸 정보로 구간을 정했는가 — 「내 몸에 맞춤」 표시 (아니면 기본 2,000)
+        DailyBasis dailyBasis,      // 성분 % · 평가 말 · 아쉬운 점의 기준
         @Schema(nullable = true) String gradeVersion,        // 기준선 버전 — 점수가 없으면 null
         List<GoalResult> goals,
         List<NutrientRow> nutrients,
@@ -40,6 +43,17 @@ public record ProductResultResponse(
         boolean saved,
         @Schema(nullable = true) String sourceNote
 ) {
+
+    /**
+     * 성분 % · 평가 말 · 아쉬운 점의 기준 (RSLT_005 · CORE_008 11-30).
+     * 성분 줄은 「(percentLabel의 n%)」 — 예 「(내 하루 기준의 17%)」, 펼친 성분표 아래 줄은 compareNote.
+     */
+    public record DailyBasis(
+            @Schema(allowableValues = {"DAILY_VALUE", "MY_DAILY"}) String type,   // DAILY_VALUE: 1일 영양성분 기준치 · MY_DAILY: 내 하루 기준
+            int kcal,                 // 기준 칼로리 — 1일 기준치는 2,000, 내 하루 기준은 칼로리 구간
+            String percentLabel,      // 「1일 기준치」 | 「내 하루 기준」
+            String compareNote        // 「1일 영양성분 기준치와 비교했어요」 | 「내 하루 기준(2,500kcal)과 비교했어요」
+    ) {}
 
     public record CategoryInfo(@Schema(nullable = true) String code, String name) {}
 
@@ -55,7 +69,8 @@ public record ProductResultResponse(
             List<Point> goods,
             List<Point> bads,       // 아쉬운 점
             @Schema(nullable = true) String badsEmptyText,   // 아쉬운 점이 없을 때만 「이 목표에서 아쉬운 점이 없어요」
-            ProductCard.BetterChoice better, // 더 맞는 제품: TOP(A·B) | AVAILABLE(같은 중분류에 더 높은 점수, count) | NONE
+            @Schema(nullable = true) String badsNote,        // 아쉬운 점 칩 아래 작은 글 — 내 몸에 맞춘 사람인데 점수가 낮음 이하이고 내 하루 기준 아쉬운 점이 없어 1일 기준치로 다시 골랐을 때만 「1일 영양성분 기준치로 본 아쉬운 점이에요」
+            ProductCard.BetterChoice better, // 더 맞는 제품: TOP(A·B) | AVAILABLE(같은 중분류에 더 높은 점수, count) | NONE | NEXT_RANK(단종 1위 — 다음 순위 count)
             @Schema(nullable = true) Rank rank               // 순위 줄 — 순위가 닫힌 종류(분석 완료 300개 미만)이거나 순위 대상이 아니면 null
     ) {}
 
@@ -74,5 +89,6 @@ public record ProductResultResponse(
             @Schema(nullable = true) Map<String, String> tones   // 목표별 GOOD | BAD | NEUTRAL — 등급에 쓰는 8종만, 점수가 없으면 null
     ) {}
 
+    /** dvPercent: dailyBasis 기준 % — 내 몸에 맞춘 사람은 내 하루 기준의 %. 트랜스지방은 1일 기준치가 없어 1일 기준치일 때만 null. */
     public record Amount(@Schema(nullable = true) BigDecimal value, @Schema(nullable = true) Integer dvPercent, @Schema(nullable = true, implementation = NutrientEvaluator.Level.class) String level, @Schema(nullable = true) String levelLabel) {}
 }

@@ -1,6 +1,7 @@
 package com.example.nutriuniv.domain.body.service;
 
 import com.example.nutriuniv.common.security.Actor;
+import com.example.nutriuniv.domain.grade.calc.DailyReference;
 import com.example.nutriuniv.domain.grade.calc.EerBand;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,15 @@ public class KcalBandResolver {
     /** resolve 가 저장한 몸 정보의 구간을 썼는가 (「내 몸에 맞춤」 표시). 구간이 2,000 이어도 몸 정보로 정했으면 true. */
     public boolean bodyApplied(Actor actor) {
         return actor != null && actor.isLoggedIn() && bodyProfileService.storedBand(actor.userId()) != null;
+    }
+
+    /** 성분 % · 평가 말 · 아쉬운 점에 쓸 하루 기준 — 몸 정보에 맞춘 사람은 내 하루 기준, 그 밖은 1일 기준치 (CORE_004 · CORE_008 11-30). */
+    public DailyReference dailyReference(Actor actor) {
+        if (actor != null && actor.isLoggedIn()) {
+            DailyReference ref = bodyProfileService.storedReference(actor.userId());
+            if (ref != null) return ref;
+        }
+        return DailyReference.STANDARD;
     }
 
     /** 로그인 유저 id 기준 (목록 · 추천처럼 Actor 를 받지 않는 호출부). null 이면 2,000. */

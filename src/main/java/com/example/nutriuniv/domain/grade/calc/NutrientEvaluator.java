@@ -21,12 +21,20 @@ import java.util.Map;
  *       식이섬유 「함유」 · 「고」(두 목표 · 근육 증가는 맨 뒤), 근육 증가 칼로리(가점이 붙고 「많은 편」 선 이상)</li>
  *   <li>식이섬유 값이 없어도 아쉬운 점에 넣지 않는다(11-18)</li>
  *   <li>카드 태그: 좋은 점은 식약처 영양강조표시 기준, 아쉬운 점은 1일 기준치 비율이 가장 큰 1개, 최대 3개</li>
+ *   <li>내 몸에 맞춘 사람(11-30): 성분 줄 % · 평가 말, 「적은 편」 좋은 점, 아쉬운 점, 근육 증가 칼로리 좋은 점의 선을
+ *       1일 기준치 대신 내 하루 기준(DailyReference)으로. 5% · 20% 선, 100mL 절반, 콜레스테롤 100mg, 「단백질이 많아요」는 그대로</li>
  * </ul>
  */
 public final class NutrientEvaluator {
 
     public static final String NO_BADS = "이 목표에서 아쉬운 점이 없어요";
     public static final String MISSING_NOTE = "표시 없음";
+
+    /** 「많은 편」 · 아쉬운 점 선 — 하루 기준의 20%. */
+    private static final BigDecimal BAD_SHARE = new BigDecimal("0.20");
+
+    /** 내 몸에 맞춘 사람의 아쉬운 점을 1일 기준치로 다시 골랐을 때 칩 아래 작은 글 (CORE_004 11-30). */
+    public static final String BADS_BY_DAILY_VALUE = "1일 영양성분 기준치로 본 아쉬운 점이에요";
 
     /** 콜레스테롤 「많은 편」 — 1일 기준치 300mg 의 3분의 1(한 끼 몫 · 11-23). */
     static final BigDecimal CHOLESTEROL_HIGH = new BigDecimal("100");
@@ -102,20 +110,32 @@ public final class NutrientEvaluator {
 
     /** 1일 기준치 % (정수 반올림). 값이 없거나 기준치가 없는 성분(트랜스지방)은 null. */
     public static Integer dvPercent(Fact f, BigDecimal value) {
-        if (value == null || f.dailyValue == null) return null;
+        return percent(f, value, DailyReference.STANDARD);
+    }
+
+    /** 하루 기준 대비 % (정수 반올림). 값이 없거나 그 기준에 없는 성분(1일 기준치의 트랜스지방)은 null. */
+    public static Integer percent(Fact f, BigDecimal value, DailyReference ref) {
+        BigDecimal base = ref.of(f);
+        if (value == null || base == null || base.signum() == 0) return null;
         return value.multiply(BigDecimal.valueOf(100))
-                .divide(BigDecimal.valueOf(f.dailyValue), 0, RoundingMode.HALF_UP)
+                .divide(base, 0, RoundingMode.HALF_UP)
                 .intValue();
     }
 
     /** 성분 줄 평가 말. 값이 없으면 null. transFatThreshold 는 트랜스지방 감점 시작값(100g당). */
     public static Level level(Fact f, BigDecimal value, double transFatThreshold) {
+        return level(f, value, transFatThreshold, DailyReference.STANDARD);
+    }
+
+    /** 성분 줄 평가 말 — ref 기준. 트랜스지방은 1일 기준치가 없어 감점 시작값으로, 내 하루 기준이 있으면 % 로. */
+    public static Level level(Fact f, BigDecimal value, double transFatThreshold, DailyReference ref) {
         if (value == null) return null;
-        if (f == Fact.TRANS_FAT) {
+        if (f == Fact.TRANS_FAT && ref.of(f) == null) {
             if (value.signum() == 0) return Level.LOW;
             return value.doubleValue() > transFatThreshold ? Level.HIGH : Level.MEDIUM;
         }
-        int pct = dvPercent(f, value);
+        Integer pct = percent(f, value, ref);
+        if (pct == null) return null;
         if (pct <= 5) return Level.LOW;
         if (f == Fact.CHOLESTEROL) return value.compareTo(CHOLESTEROL_HIGH) >= 0 ? Level.HIGH : Level.MEDIUM;
         if (pct >= 20) return Level.HIGH;
@@ -124,11 +144,13 @@ public final class NutrientEvaluator {
 
     /** 아쉬운 점 선(100g당 · 1일 기준치 20% · 콜레스테롤 100mg). 100mL 표시는 칼로리 · 당류 · 포화지방 · 콜레스테롤만 절반. */
     static BigDecimal badLine(Nutrient n, boolean perMl) {
+        return badLine(n, perMl, DailyReference.STANDARD);
+    }
+
+    /** 아쉬운 점 선 — ref 의 20%(1일 기준치면 칼로리 400 · 당류 20 · 포화지방 3 · 나트륨 400). 콜레스테롤은 늘 100mg. */
+    static BigDecimal badLine(Nutrient n, boolean perMl, DailyReference ref) {
         BigDecimal line = switch (n) {
-            case CALORIES -> new BigDecimal("400");
-            case SUGAR -> new BigDecimal("20");
-            case SATURATED_FAT -> new BigDecimal("3");
-            case SODIUM -> new BigDecimal("400");
+            case CALORIES, SUGAR, SATURATED_FAT, SODIUM -> ref.of(Fact.of(n)).multiply(BAD_SHARE);
             case CHOLESTEROL -> CHOLESTEROL_HIGH;
             default -> null;
         };
@@ -147,8 +169,12 @@ public final class NutrientEvaluator {
 
     /** 1일 기준치 대비 비율 — 아쉬운 점 순서(큰 것 먼저). */
     private static double dvRatio(Nutrient n, BigDecimal v) {
-        Integer dv = Fact.of(n).dailyValue();
-        return dv == null || v == null ? 0.0 : v.doubleValue() / dv;
+        return dvRatio(n, v, DailyReference.STANDARD);
+    }
+
+    private static double dvRatio(Nutrient n, BigDecimal v, DailyReference ref) {
+        BigDecimal base = ref.of(Fact.of(n));
+        return base == null || base.signum() == 0 || v == null ? 0.0 : v.doubleValue() / base.doubleValue();
     }
 
     // ── 식이섬유 강조표시 (국내 기준 세 갈래) ───────────────────────────────────────
@@ -172,17 +198,43 @@ public final class NutrientEvaluator {
     // ── 목표별 평가 (CORE_004) ────────────────────────────────────────────────────
 
     public static Evaluation evaluate(GoalType goal, Subject p, double transFatThreshold) {
+        return evaluate(goal, p, transFatThreshold, DailyReference.STANDARD);
+    }
+
+    /** 결과 화면 평가 — badsByDailyValue: 아쉬운 점을 1일 기준치로 다시 골랐는가(칩 아래 BADS_BY_DAILY_VALUE). */
+    public record Judged(Evaluation evaluation, boolean badsByDailyValue) {}
+
+    /**
+     * 결과 화면 평가 (CORE_004 11-30). 내 몸에 맞춘 사람인데 점수가 「낮음」 이하(lowGrade)이고 내 하루 기준 아쉬운 점이 하나도 없으면,
+     * 1일 기준치 선(칼로리만 그 사람의 칼로리 구간)으로 아쉬운 점만 다시 고른다. 좋은 점 · 평가 말은 내 하루 기준 그대로.
+     */
+    public static Judged judge(GoalType goal, Subject p, double transFatThreshold, DailyReference ref, boolean lowGrade) {
+        Evaluation ev = evaluate(goal, p, transFatThreshold, ref);
+        if (!ref.personal() || !lowGrade || !ev.bads().isEmpty()) return new Judged(ev, false);
+        Evaluation std = evaluate(goal, p, transFatThreshold, DailyReference.dailyValueWithKcal(ref.kcal()));
+        if (std.bads().isEmpty()) return new Judged(ev, false);
+        List<Nutrient> badNutrients = std.bads().stream().map(Point::nutrient).toList();
+        List<Point> goods = ev.goods().stream().filter(g -> !badNutrients.contains(g.nutrient())).toList();
+        Map<Nutrient, Tone> tones = new EnumMap<>(ev.tones());
+        for (Nutrient n : Nutrient.values()) {
+            if (badNutrients.contains(n)) tones.put(n, Tone.BAD);
+            else if (tones.get(n) == Tone.GOOD && goods.stream().noneMatch(g -> g.nutrient() == n)) tones.put(n, Tone.NEUTRAL);
+        }
+        return new Judged(new Evaluation(goods, std.bads(), summary(goods, std.bads()), tones), true);
+    }
+
+    public static Evaluation evaluate(GoalType goal, Subject p, double transFatThreshold, DailyReference ref) {
         Map<Nutrient, BigDecimal> v = p.per100g();
         boolean muscle = goal == GoalType.MUSCLE_GAIN;
 
-        // 아쉬운 점 — 1일 기준치 비율이 큰 순
+        // 아쉬운 점 — 하루 기준 비율이 큰 순
         List<Nutrient> badOnes = new ArrayList<>();
         for (Nutrient n : Nutrient.values()) {
             BigDecimal val = v.get(n);
             if (val == null || !badCandidate(goal, n)) continue;
-            if (val.compareTo(badLine(n, p.perMl())) >= 0) badOnes.add(n);
+            if (val.compareTo(badLine(n, p.perMl(), ref)) >= 0) badOnes.add(n);
         }
-        badOnes.sort(Comparator.comparingDouble((Nutrient n) -> -dvRatio(n, v.get(n))));
+        badOnes.sort(Comparator.comparingDouble((Nutrient n) -> -dvRatio(n, v.get(n), ref)));
 
         // 좋은 점 — 목표별 순서
         List<Nutrient> goodOnes = new ArrayList<>();
@@ -191,7 +243,7 @@ public final class NutrientEvaluator {
         boolean highProtein = protein != null && protein.compareTo(new BigDecimal(p.perMl() ? "5.5" : "11")) >= 0;
         BigDecimal kcal = v.get(Nutrient.CALORIES);
         boolean muscleCalorie = muscle && p.calorieBonus() && kcal != null
-                && kcal.compareTo(badLine(Nutrient.CALORIES, p.perMl())) >= 0;
+                && kcal.compareTo(badLine(Nutrient.CALORIES, p.perMl(), ref)) >= 0;
         FiberClaim fiber = fiberClaim(v.get(Nutrient.DIETARY_FIBER), kcal, p.fiberPerServing());
 
         List<Nutrient> order = muscle
@@ -207,9 +259,9 @@ public final class NutrientEvaluator {
                 };
                 case CALORIES -> muscle
                         ? (muscleCalorie ? "칼로리가 높은 편이에요" : null)
-                        : (isLow(Nutrient.CALORIES, v) ? "칼로리가 낮은 편이에요" : null);
+                        : (isLow(Nutrient.CALORIES, v, ref) ? "칼로리가 낮은 편이에요" : null);
                 case SUGAR, SATURATED_FAT, SODIUM, CHOLESTEROL ->
-                        isLow(n, v) && !badOnes.contains(n) ? withParticle(Fact.of(n).label()) + " 적은 편이에요" : null;
+                        isLow(n, v, ref) && !badOnes.contains(n) ? withParticle(Fact.of(n).label()) + " 적은 편이에요" : null;
                 default -> null;
             };
             if (text != null) {
@@ -228,10 +280,10 @@ public final class NutrientEvaluator {
         return new Evaluation(goods, bads, summary(goods, bads), tones);
     }
 
-    private static boolean isLow(Nutrient n, Map<Nutrient, BigDecimal> v) {
+    private static boolean isLow(Nutrient n, Map<Nutrient, BigDecimal> v, DailyReference ref) {
         BigDecimal val = v.get(n);
         if (val == null) return false;
-        Integer pct = dvPercent(Fact.of(n), val);
+        Integer pct = percent(Fact.of(n), val, ref);
         return pct != null && pct <= 5;
     }
 

@@ -51,7 +51,7 @@ public final class RankingDtos {
             boolean hasNext,
             List<Item> items,
             int sortVersion,
-            Long snapshotId) {}
+            @Schema(nullable = true) Long snapshotId) {}
 
     public record Group(CategoryInfo category, Coverage coverage, List<Item> items) {}
 

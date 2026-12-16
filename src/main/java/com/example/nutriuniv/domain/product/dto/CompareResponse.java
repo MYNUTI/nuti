@@ -12,12 +12,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record CompareResponse(
         @Schema(implementation = GoalType.class) String goal,
         int kcalBand,
+        ProductResultResponse.DailyBasis dailyBasis,   // 성분 % · 평가 말의 기준 (결과 화면과 같다)
         List<Item> items,
         List<Long> missingIds       // 요청했지만 없어진 제품 ID (없으면 빈 목록)
 ) {
 
     public record Item(
             ProductCard product,
+            @Schema(nullable = true) ProductResultResponse.CategoryInfo category,   // 중분류 — 「+ 제품 추가」는 담긴 제품의 과반 중분류로 2-2 를 연다. 분류가 없으면 null
             @Schema(nullable = true) ProductResultResponse.Serving serving,      // 1회 제공량이 없으면 null
             @Schema(allowableValues = {"100g", "100mL"}) String basis,                               // 100g | 100mL
             List<ProductResultResponse.NutrientRow> nutrients) {}

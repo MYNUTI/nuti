@@ -5,8 +5,11 @@ import com.example.nutriuniv.common.exception.CustomException;
 import com.example.nutriuniv.common.exception.ErrorCode;
 import com.example.nutriuniv.common.security.Actor;
 import com.example.nutriuniv.common.security.Owner;
+import com.example.nutriuniv.domain.category.entity.Category;
+import com.example.nutriuniv.domain.category.repository.CategoryRepository;
 import com.example.nutriuniv.domain.consent.service.OwnerResolver;
 import com.example.nutriuniv.domain.goal.entity.GoalType;
+import com.example.nutriuniv.domain.grade.calc.DailyReference;
 import com.example.nutriuniv.domain.grade.calc.EerBand;
 import com.example.nutriuniv.domain.grade.calc.NutrientEvaluator;
 import com.example.nutriuniv.domain.grade.calc.NutrientEvaluator.Fact;
@@ -38,7 +41,8 @@ import java.util.Set;
 /**
  * 더 맞는 제품 (v3 COMP_001) · 비교 (COMP_002).
  * <ul>
- *   <li>더 맞는 제품: 같은 중분류 · 순위 대상(분석 완료 · 생산 중) · 요청 목표 점수가 더 높은 제품, 점수 높은 순</li>
+ *   <li>더 맞는 제품: 같은 중분류 · 순위 대상(분석 완료 · 생산 중) · 요청 목표 점수가 더 높은 제품, 점수 높은 순.
+ *       지금 제품이 단종 · 생산 중단이고 더 높은 제품이 없으면(같은 종류 1위) 다음 순위 제품을 점수 높은 순으로(RSLT_010)</li>
  *   <li>차이 2개: 100g(음료 100mL)당, 목표 기준으로 나아진 성분 중 1일 기준치 % 차이가 큰 두 개(트랜스지방은 기준치가 없어 g 그대로 비교에서 뺀다)</li>
  * </ul>
  */
@@ -57,6 +61,7 @@ public class ProductCompareService {
     private final ProductNutrientRepository productNutrientRepository;
     private final CalibrationService calibrationService;
     private final OwnerResolver ownerResolver;
+    private final CategoryRepository categoryRepository;
 
     // ── GET /products/{id}/alternatives ──────────────────────────────────────────
 
@@ -75,11 +80,20 @@ public class ProductCompareService {
 
         ProductCard.GoalGrade g = current.grade(goal.name());
         if (g == null || row.categoryId() == null) {           // 점수 · 중분류가 없으면 비교할 수 없다
-            return new AlternativesResponse(current, goal.name(), band.kcal(), 0, page, size, false, List.of());
+            return new AlternativesResponse(current, goal.name(), band.kcal(), 0, page, size, false, false, List.of());
         }
 
-        ProductListQuery.Page hits = listQuery.better(row.categoryId(), goal, EerBand.slot(goal, band), g.score(),
-                productId, size, page * size);
+        int slot = EerBand.slot(goal, band);
+        ProductListQuery.Page hits = listQuery.better(row.categoryId(), goal, slot, g.score(), productId, size, page * size);
+        boolean nextRank = false;
+        if (row.discontinued()) {                              // 단종 · 생산 중단 — 결과 화면과 같은 판정 (RSLT_010)
+            long higher = page == 0 ? hits.total() : listQuery.better(row.categoryId(), goal, slot, g.score(), productId, 1, 0).total();
+            if (higher == 0) {
+                hits = listQuery.sameCategory(row.categoryId(), goal, slot, null, productId, size, page * size);
+                nextRank = true;
+            }
+            current = current.withBetter(ProductCardService.better(g.grade(), higher, true, nextRank ? hits.total() : 0));
+        }
         List<ProductCard> cards = cardService.cards(hits.ids(), goal, band, owner, null);
         Map<Long, ProductCardService.Row> rows = cardService.rows(hits.ids());
         List<AlternativesResponse.Alternative> items = new ArrayList<>(cards.size());
@@ -88,7 +102,7 @@ public class ProductCompareService {
             items.add(new AlternativesResponse.Alternative(c, r == null ? List.of() : diffs(goal, row.per100g(), r.per100g())));
         }
         return new AlternativesResponse(current, goal.name(), band.kcal(), hits.total(), page, size,
-                (long) (page + 1) * size < hits.total(), items);
+                (long) (page + 1) * size < hits.total(), nextRank, items);
     }
 
     /** 후보 − 지금, 목표 기준 나아진 성분 중 1일 기준치 % 차이가 큰 순 2개. */
@@ -130,6 +144,7 @@ public class ProductCompareService {
         }
         GoalType goal = goal(goalParam);
         EerBand band = kcalBandResolver.resolve(actor);
+        DailyReference ref = kcalBandResolver.dailyReference(actor);
         Owner owner = ownerResolver.resolveOrNull(actor);
 
         List<ProductCard> cards = cardService.cards(ids, goal, band, owner, null);   // 없는 · 비활성 제품은 빠진다
@@ -139,17 +154,25 @@ public class ProductCompareService {
         Map<Long, ProductNutrient> nutrients = new HashMap<>();
         productNutrientRepository.findAllById(ids).forEach(n -> nutrients.put(n.getId(), n));
         double trans = ProductResultService.threshold(calibrationService.current(), Nutrient.TRANS_FAT);
+        Map<Long, ProductCardService.Row> rows = cardService.rows(found);
+        Map<Long, Category> categories = new HashMap<>();
+        Set<Long> categoryIds = new HashSet<>();
+        rows.values().forEach(r -> { if (r.categoryId() != null) categoryIds.add(r.categoryId()); });
+        categoryRepository.findAllById(categoryIds).forEach(cat -> categories.put(cat.getId(), cat));
 
         List<CompareResponse.Item> items = new ArrayList<>(cards.size());
         for (ProductCard c : cards) {
             ProductNutrient n = nutrients.get(c.productId());
             ServingSize serving = n == null ? null : ServingSize.parse(n.getServingSize());
+            ProductCardService.Row r = rows.get(c.productId());
+            Category cat = r == null || r.categoryId() == null ? null : categories.get(r.categoryId());
             items.add(new CompareResponse.Item(c,
+                    cat == null ? null : new ProductResultResponse.CategoryInfo(cat.getCode(), cat.getName()),
                     serving == null ? null : new ProductResultResponse.Serving(serving.text(), serving.amount(), serving.unit()),
                     ServingSize.basisOf(serving),
-                    n == null ? List.of() : ProductResultService.nutrientRows(n, ProductResultService.per100g(n), trans, Map.of())));
+                    n == null ? List.of() : ProductResultService.nutrientRows(n, ProductResultService.per100g(n), trans, Map.of(), ref)));
         }
-        return new CompareResponse(goal.name(), band.kcal(), items, missing);
+        return new CompareResponse(goal.name(), band.kcal(), ProductResultService.dailyBasis(ref), items, missing);
     }
 
     public static List<Long> parseIds(String raw) {
