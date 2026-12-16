@@ -13,6 +13,7 @@ import com.example.nutriuniv.domain.coupang.repository.CoupangLinkRepository;
 import com.example.nutriuniv.domain.category.entity.Category;
 import com.example.nutriuniv.domain.goal.entity.GoalType;
 import com.example.nutriuniv.domain.grade.calc.Calibration;
+import com.example.nutriuniv.domain.grade.calc.DailyReference;
 import com.example.nutriuniv.domain.grade.calc.EerBand;
 import com.example.nutriuniv.domain.grade.calc.GradeFormula;
 import com.example.nutriuniv.domain.grade.calc.NutrientEvaluator;
@@ -65,7 +66,8 @@ import java.util.Optional;
  *   <li>두 목표를 한 번에. 감량 점수는 KcalBandResolver 의 칼로리 구간(동의 · 저장한 계정만, 그 밖은 2000)으로</li>
  *   <li>등급은 사전계산(product_grades)을 먼저 보고, 없으면(배치 전) 현행 기준으로 즉석 계산</li>
  *   <li>점수가 없으면(성분 7가지 중 빠짐) goals 는 빈 배열 + 성분값 보강 요청 자동 등록</li>
- *   <li>기준선 수치는 내보내지 않는다 — 단계(적은 편 · 보통 · 많은 편)와 1일 기준치 % 만</li>
+ *   <li>기준선 수치는 내보내지 않는다 — 단계(적은 편 · 보통 · 많은 편)와 하루 기준 % 만</li>
+ *   <li>성분 % · 평가 말 · 아쉬운 점은 내 몸에 맞춘 사람이면 내 하루 기준(CORE_008 11-30), 그 밖은 1일 기준치. 점수는 그대로</li>
  * </ul>
  */
 @Slf4j
@@ -208,6 +210,7 @@ public class ProductResultService {
         Calibration cal = calibrationService.current();
         double transFatThreshold = threshold(cal, Nutrient.TRANS_FAT);
         Map<Nutrient, BigDecimal> per100g = nutrient == null ? Map.of() : per100g(nutrient);
+        DailyReference ref = kcalBandResolver.dailyReference(actor);   // 성분 % · 평가 말 · 아쉬운 점 (점수와 무관)
 
         List<ProductResultResponse.GoalResult> goals = new ArrayList<>();
         Map<GoalType, Map<Nutrient, NutrientEvaluator.Tone>> tones = new EnumMap<>(GoalType.class);
@@ -223,14 +226,21 @@ public class ProductResultService {
             ResultCounts counts = resultCounts(product, band, views, storedScores);
             for (GoalType goal : GoalType.values()) {
                 GradeLookupService.GradeView view = views.get(goal);
-                NutrientEvaluator.Evaluation ev = NutrientEvaluator.evaluate(goal, subject(goal, band, nutrient, per100g), transFatThreshold);
+                boolean lowGrade = "D".equals(view.grade()) || "E".equals(view.grade());
+                NutrientEvaluator.Judged judged = NutrientEvaluator.judge(goal, subject(goal, band, nutrient, per100g),
+                        transFatThreshold, ref, lowGrade);
+                NutrientEvaluator.Evaluation ev = judged.evaluation();
                 tones.put(goal, ev.tones());
                 goals.add(new ProductResultResponse.GoalResult(
                         goal.name(), goal.label(), view.score(), view.grade(), view.label(), ev.summary(),
                         ev.goods().stream().map(ProductResultService::point).toList(),
                         ev.bads().stream().map(ProductResultService::point).toList(),
                         ev.bads().isEmpty() ? NutrientEvaluator.NO_BADS : null,
-                        ProductCardService.better(view.grade(), counts == null ? 0 : counts.better().getOrDefault(goal, 0L)),
+                        judged.badsByDailyValue() ? NutrientEvaluator.BADS_BY_DAILY_VALUE : null,
+                        ProductCardService.better(view.grade(),
+                                counts == null ? 0 : counts.better().getOrDefault(goal, 0L),
+                                product.isDiscontinued(),
+                                counts == null ? 0 : counts.sameCategory().getOrDefault(goal, 0L)),
                         rank(product, counts, goal, view.score())));
             }
         }
@@ -248,10 +258,11 @@ public class ProductResultService {
                 serving == null ? null : new ProductResultResponse.Serving(serving.text(), serving.amount(), serving.unit()),
                 basis,
                 band.kcal(),
-                kcalBandResolver.bodyApplied(actor),
+                ref.personal(),
+                dailyBasis(ref),
                 scored ? cal.version() : null,
                 goals,
-                nutrient == null ? List.of() : nutrientRows(nutrient, per100g, transFatThreshold, tones),
+                nutrient == null ? List.of() : nutrientRows(nutrient, per100g, transFatThreshold, tones, ref),
                 PurchaseLinkService.of(product, link, LocalDateTime.now()),
                 isSaved(owner, product.getId()),
                 copyService.body("SOURCE_NOTE"));
@@ -303,17 +314,23 @@ public class ProductResultService {
         long total = 0;
         Map<GoalType, Long> higher = new EnumMap<>(GoalType.class);
         Map<GoalType, Long> better = new EnumMap<>(GoalType.class);
+        Map<GoalType, Long> sameCategory = new EnumMap<>(GoalType.class);
         for (GoalType goal : GoalType.values()) {
             ProductListQuery.ChipScores s = chipScores.get(c.getId(), goal, EerBand.slot(goal, band));   // 칩 점수 목록(메모리)
             total = s.total();
             higher.put(goal, s.higher(views.get(goal).score()));
             better.put(goal, s.ownHigher(storedScores.get(goal)));
+            sameCategory.put(goal, s.ownCount());
         }
-        return new ResultCounts(total, higher, better);
+        return new ResultCounts(total, higher, better, sameCategory);
     }
 
-    /** 칩 안 숫자 — total: 순위 대상 수 · higher: 점수가 더 높은 칩 제품 수 · better: 그중 같은 중분류 제품 수(더 맞는 제품). */
-    private record ResultCounts(long total, Map<GoalType, Long> higher, Map<GoalType, Long> better) {}
+    /**
+     * 칩 안 숫자 — total: 순위 대상 수 · higher: 점수가 더 높은 칩 제품 수 · better: 그중 같은 중분류 제품 수(더 맞는 제품) ·
+     * sameCategory: 점수가 있는 같은 중분류 순위 대상 수(단종 1위일 때 다음 순위 제품 수 · RSLT_010).
+     */
+    private record ResultCounts(long total, Map<GoalType, Long> higher, Map<GoalType, Long> better,
+                                Map<GoalType, Long> sameCategory) {}
 
     /**
      * 종류(중분류) 안 순위 줄 — 순위가 열린 종류(분석 완료 300개 이상)이고 이 제품이 순위 대상(단종 · 현행 아님 · 숨긴 분류 아님)일 때만.
@@ -355,9 +372,16 @@ public class ProductResultService {
         return new NutrientEvaluator.Subject(per100g, n.getFiber(), input.perMl(), bonus);
     }
 
+    /** 성분 % · 평가 말의 기준을 응답 모양으로. */
+    public static ProductResultResponse.DailyBasis dailyBasis(DailyReference ref) {
+        return new ProductResultResponse.DailyBasis(ref.personal() ? "MY_DAILY" : "DAILY_VALUE", ref.kcal(),
+                ref.percentLabel(), ref.compareNote());
+    }
+
     public static List<ProductResultResponse.NutrientRow> nutrientRows(ProductNutrient n, Map<Nutrient, BigDecimal> per100g,
                                                                         double transFatThreshold,
-                                                                        Map<GoalType, Map<Nutrient, NutrientEvaluator.Tone>> tones) {
+                                                                        Map<GoalType, Map<Nutrient, NutrientEvaluator.Tone>> tones,
+                                                                        DailyReference ref) {
         List<ProductResultResponse.NutrientRow> rows = new ArrayList<>();
         for (Fact f : Fact.values()) {
             BigDecimal v100 = f.graded() != null ? per100g.get(f.graded()) : per100g(n, f);
@@ -371,17 +395,17 @@ public class ProductResultService {
             }
             rows.add(new ProductResultResponse.NutrientRow(
                     f.name(), f.label(), f.unit(),
-                    amount(f, v100, transFatThreshold),
-                    vServing == null ? null : amount(f, vServing, transFatThreshold),
+                    amount(f, v100, transFatThreshold, ref),
+                    vServing == null ? null : amount(f, vServing, transFatThreshold, ref),
                     v100 == null,
                     toneByGoal));
         }
         return rows;
     }
 
-    private static ProductResultResponse.Amount amount(Fact f, BigDecimal value, double transFatThreshold) {
-        Level level = NutrientEvaluator.level(f, value, transFatThreshold);
-        return new ProductResultResponse.Amount(value, NutrientEvaluator.dvPercent(f, value),
+    private static ProductResultResponse.Amount amount(Fact f, BigDecimal value, double transFatThreshold, DailyReference ref) {
+        Level level = NutrientEvaluator.level(f, value, transFatThreshold, ref);
+        return new ProductResultResponse.Amount(value, NutrientEvaluator.percent(f, value, ref),
                 level == null ? null : level.name(), level == null ? null : level.label());
     }
 

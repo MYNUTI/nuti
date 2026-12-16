@@ -36,7 +36,7 @@ public record SearchResponse(
         List<ProductCard> sameCategoryTop,
         boolean analysisRequestAvailable,
         int sortVersion,
-        Long snapshotId
+        @Schema(nullable = true) Long snapshotId
 ) {
 
     public record CategoryLink(String code, String name) {}

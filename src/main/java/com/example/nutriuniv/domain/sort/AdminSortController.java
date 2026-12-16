@@ -5,6 +5,7 @@ import com.example.nutriuniv.common.exception.ErrorCode;
 import com.example.nutriuniv.common.response.CommonResponse;
 import com.example.nutriuniv.domain.product.enums.ListSort;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -28,11 +29,11 @@ public class AdminSortController {
     private final SortSnapshotService snapshots;
     private final JdbcTemplate jdbcTemplate;
 
-    public record Status(Long currentSnapshotId, LocalDate currentBaseDate, boolean running,
-                         LocalDate eventsStartedOn, LocalDate popularSwitchDate, boolean popularSwitched, int sortVersion,
+    public record Status(@Schema(nullable = true) Long currentSnapshotId, @Schema(nullable = true) LocalDate currentBaseDate, boolean running,
+                         @Schema(nullable = true) LocalDate eventsStartedOn, @Schema(nullable = true) LocalDate popularSwitchDate, boolean popularSwitched, int sortVersion,
                          List<Map<String, Object>> recent) {}
 
-    public record ExcludedDevice(String anonymousId, String memo) {}
+    public record ExcludedDevice(String anonymousId, @Schema(nullable = true) String memo) {}
 
     @Operation(summary = "정렬 계산 상태",
             description = "지금 목록이 쓰는 계산 판, 계산 중인지, 행동 기록이 쌓이기 시작한 날(서버가 찾음)과 인기순 바꾸는 날(+28일) · 바뀌었는지, "

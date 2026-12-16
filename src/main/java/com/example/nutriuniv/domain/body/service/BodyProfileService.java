@@ -9,6 +9,7 @@ import com.example.nutriuniv.domain.body.entity.BodyProfile;
 import com.example.nutriuniv.domain.body.repository.BodyProfileRepository;
 import com.example.nutriuniv.domain.consent.entity.ConsentItemCode;
 import com.example.nutriuniv.domain.consent.service.ConsentReader;
+import com.example.nutriuniv.domain.grade.calc.DailyReference;
 import com.example.nutriuniv.domain.grade.calc.EerBand;
 import com.example.nutriuniv.domain.user.repository.UserNutritionRepository;
 import lombok.RequiredArgsConstructor;
@@ -87,6 +88,17 @@ public class BodyProfileService {
     public EerBand storedBand(Long userId) {
         if (userId == null || !consentReader.isAgreed(userId, ConsentItemCode.BODY_PROFILE)) return null;
         return repository.findByUserId(userId).map(p -> EerBand.ofOrDefault(p.getKcalBand())).orElse(null);
+    }
+
+    /** 동의한 계정의 「내 하루 기준」 (CORE_008 11-30 · 나이 = 올해 − 출생 연도). 없으면 null. */
+    @Transactional(readOnly = true)
+    public DailyReference storedReference(Long userId) {
+        if (userId == null || !consentReader.isAgreed(userId, ConsentItemCode.BODY_PROFILE)) return null;
+        return repository.findByUserId(userId)
+                .map(p -> DailyReference.personal(p.getGender() == BodyProfile.Gender.MALE,
+                        LocalDate.now(KST).getYear() - p.getBirthYear(),
+                        EerBand.ofOrDefault(p.getKcalBand()).kcal()))
+                .orElse(null);
     }
 
     // ── 내부 ─────────────────────────────────────────────────────────────────────
