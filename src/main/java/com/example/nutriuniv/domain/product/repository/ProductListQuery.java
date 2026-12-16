@@ -4,6 +4,7 @@ import com.example.nutriuniv.domain.goal.entity.GoalType;
 import com.example.nutriuniv.domain.product.enums.FilterChip;
 import com.example.nutriuniv.domain.product.enums.ListSort;
 import com.example.nutriuniv.domain.product.enums.Seller;
+import com.example.nutriuniv.domain.sort.BrandSpread;
 import com.example.nutriuniv.domain.sort.SortAction;
 import com.example.nutriuniv.domain.sort.SortContext;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,9 @@ public class ProductListQuery {
 
     /** 화면 브랜드 줄 — 브랜드, 없으면 「제조 ○○」 (ProductResultService.brandLine 과 같은 값). */
     public static final String BRAND_LINE = "COALESCE(NULLIF(TRIM(b.name), ''), '제조 ' || NULLIF(TRIM(p.maker), ''))";
+
+    /** 추천순 브랜드 나누기에서 앞부분을 다시 놓으려고 읽는 줄 수 — 첫 12칸을 채우다 건너뛴 제품까지 여유 있게. */
+    public static final int SPREAD_WINDOW = 300;
 
     private static final String FROM = """
              FROM products p
@@ -128,7 +132,10 @@ public class ProductListQuery {
      */
     public Page page(Scope scope, boolean rankable, Filters f, GoalType goal, int slot, ListSort sort, SortContext ctx,
                      Long excludeId, int limit, int offset) {
-        List<Long> ids = ids(scope, rankable, f, goal, slot, sort, ctx == null ? SortContext.NONE : ctx, excludeId, limit, offset);
+        SortContext c = ctx == null ? SortContext.NONE : ctx;
+        List<Long> ids = sort == ListSort.RECOMMENDED && c.spreadBrands()
+                ? spreadIds(scope, rankable, f, goal, slot, c, excludeId, limit, offset)
+                : ids(scope, rankable, f, goal, slot, sort, c, excludeId, limit, offset);
         long total = (offset == 0 && ids.size() < limit) ? ids.size() : count(scope, rankable, f, excludeId);
         return new Page(ids, total);
     }
@@ -268,7 +275,45 @@ public class ProductListQuery {
 
     private List<Long> ids(Scope scope, boolean rankable, Filters f, GoalType goal, int slot, ListSort sort, SortContext ctx,
                            Long excludeId, int limit, int offset) {
-        List<Object> args = new ArrayList<>(List.of(goal.name(), slot));
+        List<Object> args = new ArrayList<>();
+        String sql = listSql("p.id", scope, rankable, f, goal, slot, sort, ctx, excludeId, args) + " LIMIT ? OFFSET ?";
+        args.add(limit);
+        args.add(offset);
+        return jdbcTemplate.query(sql, (rs, i) -> rs.getLong(1), args.toArray());
+    }
+
+    /**
+     * 추천순 — 앞 {@link #SPREAD_WINDOW}줄을 읽어 첫 12칸 브랜드 나누기(BrandSpread)로 다시 놓고 그 안에서 자른다.
+     * 그 뒤는 다시 놓지 않으므로 원래 순서 그대로 SQL 로 잇는다.
+     */
+    private List<Long> spreadIds(Scope scope, boolean rankable, Filters f, GoalType goal, int slot, SortContext ctx,
+                                 Long excludeId, int limit, int offset) {
+        List<Object> args = new ArrayList<>();
+        String sql = listSql("p.id, p.brand_id, " + ListSort.GROUP, scope, rankable, f, goal, slot, ListSort.RECOMMENDED,
+                ctx, excludeId, args) + " LIMIT ?";
+        args.add(SPREAD_WINDOW);
+        List<BrandSpread.Row> window = jdbcTemplate.query(sql, (rs, i) -> {
+            long brand = rs.getLong(2);
+            Long brandId = rs.wasNull() ? null : brand;
+            return new BrandSpread.Row(rs.getLong(1), brandId, rs.getInt(3));
+        }, args.toArray());
+        List<Long> arranged = BrandSpread.arrange(window);
+
+        List<Long> out = new ArrayList<>(limit);
+        int end = offset + limit;
+        if (offset < arranged.size()) out.addAll(arranged.subList(offset, Math.min(end, arranged.size())));
+        if (end > arranged.size() && window.size() == SPREAD_WINDOW) {
+            int from = Math.max(offset, arranged.size());
+            out.addAll(ids(scope, rankable, f, goal, slot, ListSort.RECOMMENDED, ctx, excludeId, end - from, from));
+        }
+        return out;
+    }
+
+    /** SELECT … ORDER BY (LIMIT 없이). args 에 인자를 채운다. */
+    private static String listSql(String select, Scope scope, boolean rankable, Filters f, GoalType goal, int slot,
+                                  ListSort sort, SortContext ctx, Long excludeId, List<Object> args) {
+        args.add(goal.name());
+        args.add(slot);
         StringBuilder joins = new StringBuilder(
                 " LEFT JOIN product_grades pg ON pg.product_id = p.id AND pg.goal = ? AND pg.eer_band = ?");
         if (sort.usesPopularity(ctx.popularSwitched())) {
@@ -279,13 +324,9 @@ public class ProductListQuery {
             joins.append(mineJoin(ctx, args));
         }
         String where = where(scope, rankable, f, excludeId, args);
-        args.add(limit);
-        args.add(offset);
-        String sql = "SELECT p.id" + FROM + joins
+        return "SELECT " + select + FROM + joins
                 + " WHERE " + where
-                + " ORDER BY " + sort.orderBy(ctx.popularSwitched())
-                + " LIMIT ? OFFSET ?";
-        return jdbcTemplate.query(sql, (rs, i) -> rs.getLong(1), args.toArray());
+                + " ORDER BY " + sort.orderBy(ctx.popularSwitched());
     }
 
     // ── 추천순 내 기록 (정렬 명세 12-07) ─────────────────────────────────────────
@@ -336,6 +377,11 @@ public class ProductListQuery {
                 + FROM + "WHERE " + where + " AND " + BRAND_LINE + " IS NOT NULL"
                 + " GROUP BY 1, 2 ORDER BY 3 DESC, 1";
         return jdbcTemplate.query(sql, (rs, i) -> new BrandCount(rs.getString(1), rs.getBoolean(2), rs.getLong(3)), args.toArray());
+    }
+
+    /** 브랜드 사전의 이름 전부 — 검색어가 브랜드 이름과 같으면 추천순 브랜드 나누기를 하지 않는다(정렬 명세 12-07). */
+    public List<String> brandNames() {
+        return jdbcTemplate.query("SELECT name FROM brands WHERE name IS NOT NULL", (rs, i) -> rs.getString(1));
     }
 
     /** 판매처별 제품 수. 자료가 없는 판매처는 0. */

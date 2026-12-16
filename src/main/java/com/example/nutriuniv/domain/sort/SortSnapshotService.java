@@ -155,6 +155,18 @@ public class SortSnapshotService {
         currentLoadedAt = System.currentTimeMillis();
     }
 
+    /** 이어 받는 페이지용 — 그 판이 아직 남아 있는 DONE 판이면. 지워졌거나 실패한 판이면 비어 있다. */
+    public Optional<Snapshot> find(long id) {
+        Snapshot cur = current;
+        if (cur != null && cur.id() == id) return Optional.of(cur);
+        try {
+            return jdbcTemplate.query("SELECT id, base_date FROM sort_snapshots WHERE id = ? AND status = 'DONE'",
+                    (rs, i) -> new Snapshot(rs.getLong(1), rs.getDate(2).toLocalDate()), id).stream().findFirst();
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+    }
+
     /** 행동 기록이 쌓이기 시작한 날 (아직 없으면 null). */
     public LocalDate eventsStartedOn() {
         current();

@@ -100,6 +100,13 @@ public class RankingService {
     @Transactional(readOnly = true)
     public RankingResponse ranking(String code, String goalParam, String sortParam, Filters filters,
                                    int page, int size, Actor actor) {
+        return ranking(code, goalParam, sortParam, filters, page, size, null, null, actor);
+    }
+
+    /** snapshot · sortVersion: 다음 페이지를 받을 때 첫 페이지 응답 값 — 같은 새벽 계산 판 · 같은 규칙으로 이어 정한다. */
+    @Transactional(readOnly = true)
+    public RankingResponse ranking(String code, String goalParam, String sortParam, Filters filters,
+                                   int page, int size, Long snapshot, Integer sortVersion, Actor actor) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new CustomException(ErrorCode.INVALID_QUERY_PARAM, "page는 0 이상, size는 1~" + MAX_PAGE_SIZE + "이어야 합니다.");
         }
@@ -108,7 +115,7 @@ public class RankingService {
         EerBand band = kcalBandResolver.resolve(actor);
         ListSort sort = ListSort.from(sortParam, ListSort.RANKING_DEFAULT);
         Owner owner = ownerResolver.resolveOrNull(actor);
-        SortContext ctx = sortContextResolver.resolve(actor);
+        SortContext ctx = sortContextResolver.resolve(actor, page, snapshot, sortVersion);
 
         int slot = EerBand.slot(goal, band);
         ProductListQuery.Page hits = sort.personal()
@@ -119,7 +126,7 @@ public class RankingService {
         return new RankingResponse(info(chip), goal.name(), band.kcal(), sort.name(), sort.label(), coverage(chip),
                 hits.total(), page, size, (long) (page + 1) * size < hits.total(),
                 ranked(cards, page * size, sort, goal, () -> scoreRankBase(chip, filters, goal, band, cards)),
-                ctx.ruleVersion());
+                ctx.ruleVersion(), ctx.snapshotIdOrNull());
     }
 
     // ── GET /rankings/overview ────────────────────────────────────────────────────

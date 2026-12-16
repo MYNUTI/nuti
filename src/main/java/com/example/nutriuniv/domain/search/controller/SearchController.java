@@ -33,7 +33,9 @@ public class SearchController {
                     "정렬은 sort 파라미터 설명을 보세요. " +
                     "검색어가 제품 이름 전체와 같으면 pinned(첫 페이지 맨 위 한 칸 — 정렬과 상관없이 늘 맨 위, items 에는 없음), 중분류 이름과 같으면 category. " +
                     "카드는 두 목표 점수 · 등급과 goal 기준 태그 2개(영양소 정렬이면 sortValue). 단종 · 생산 중단도 배지로 포함. " +
-                    "goal 은 저장하지 않습니다(없으면 WEIGHT_LOSS). 0건이면 didYouMean · sameCategoryTop. page 0부터, size 기본 20.")
+                    "goal 은 저장하지 않습니다(없으면 WEIGHT_LOSS). 0건이면 didYouMean · sameCategoryTop. page 0부터, size 기본 20. " +
+                    "추천순 첫 12칸은 한 브랜드가 3칸을 넘지 않게 나눕니다(검색어가 브랜드 이름과 같으면 나누지 않음). " +
+                    "다음 페이지는 첫 페이지 응답의 snapshotId · sortVersion 을 snapshot · sortVersion 으로 다시 보내세요.")
     @GetMapping("/search")
     public ResponseEntity<CommonResponse<SearchResponse>> search(
             Actor actor,
@@ -41,8 +43,11 @@ public class SearchController {
             @Parameter(description = "WEIGHT_LOSS | MUSCLE_GAIN (선택)") @RequestParam(required = false) String goal,
             @Parameter(description = ListSort.API_DOC) @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(CommonResponse.success(productSearchService.search(q, goal, sort, page, size, actor)));
+            @RequestParam(defaultValue = "20") int size,
+            @Parameter(description = ListSort.SNAPSHOT_DOC) @RequestParam(required = false) Long snapshot,
+            @Parameter(description = ListSort.SORT_VERSION_DOC) @RequestParam(required = false) Integer sortVersion) {
+        return ResponseEntity.ok(CommonResponse.success(
+                productSearchService.search(q, goal, sort, page, size, snapshot, sortVersion, actor)));
     }
 
     // GET /search/suggestions

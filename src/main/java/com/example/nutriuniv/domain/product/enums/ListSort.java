@@ -59,8 +59,14 @@ public enum ListSort {
             + "100g(음료 100mL)당 값 기준. 카드 sortValue.text 에 「단백질 21g · 100g당」처럼 옴(이 세 정렬에서만)\n\n"
             + "점수 없는 제품과 정렬할 값이 없는 제품은 늘 맨 뒤. 이 밖의 값은 400 INVALID_QUERY_PARAM.";
 
+    /** 이어 받기 파라미터 설명 — 검색 · 랭킹이 같이 쓴다(프론트용). */
+    public static final String SNAPSHOT_DOC = "다음 페이지(page ≥ 1)를 받을 때 첫 페이지 응답의 snapshotId 를 그대로. "
+            + "같은 새벽 계산 판으로 이어 정해 겹치거나 빠지는 제품이 없습니다. 첫 페이지 · 필터 · 종류 · 목표 · 로그인이 바뀌면 보내지 마세요.";
+    public static final String SORT_VERSION_DOC = "다음 페이지(page ≥ 1)를 받을 때 첫 페이지 응답의 sortVersion 을 그대로. "
+            + "그사이 인기순 바꾸는 날이 되어도 첫 페이지와 같은 규칙으로 이어 정합니다.";
+
     /** 추천순 · 인기순(바꾸는 날부터) 묶음 — 0 판매 중 점수 있음 · 1 단종 · 생산 중단 · 2 점수 없음. */
-    static final String GROUP = "(CASE WHEN p.is_discontinued THEN 1 WHEN pg.score IS NULL THEN 2 ELSE 0 END)";
+    public static final String GROUP = "(CASE WHEN p.is_discontinued THEN 1 WHEN pg.score IS NULL THEN 2 ELSE 0 END)";
 
     /** 인기 행동 합 (계산 판이 없거나 3명 미만이면 0). */
     static final String POP_SUM = "COALESCE(sp.action_sum, 0)";

@@ -29,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 이름 검색 (v3 SRCH_001 · SRCH_004 · SRCH_005).
@@ -37,6 +39,8 @@ import java.util.Optional;
  *   <li>목표는 요청으로만 받는다(저장 · 기록하지 않음). 없으면 감량. 카드는 두 목표 점수를 다 싣는다</li>
  *   <li>단종 · 생산 중단 · 점수 없음도 결과에 넣는다(배지). 점수 없음은 맨 뒤</li>
  *   <li>정렬을 고르지 않으면 추천순(12-06). 추천순 · 인기순 규칙은 ListSort</li>
+ *   <li>추천순 첫 12칸은 한 브랜드 3칸까지(BrandSpread) — 검색어가 브랜드 이름과 같으면 나누지 않는다</li>
+ *   <li>다음 페이지는 첫 페이지의 snapshotId · sortVersion 을 다시 받아 같은 판 · 같은 규칙으로 정한다</li>
  * </ul>
  */
 @Service
@@ -46,6 +50,8 @@ public class ProductSearchService {
     public static final int MAX_QUERY_LENGTH = 30;
     public static final int MAX_PAGE_SIZE = 50;
     private static final int SAME_CATEGORY_TOP = 5;
+    /** 브랜드 이름 목록을 다시 읽는 주기 — 브랜드는 적재 · 운영자 수정 때만 바뀐다. */
+    private static final long BRAND_NAMES_TTL_MS = 10 * 60_000;
 
     private final KcalBandResolver kcalBandResolver;
     private final ProductSearchRepository searchRepository;
@@ -57,8 +63,17 @@ public class ProductSearchService {
     private final SearchSettingService settings;
     private final SortContextResolver sortContextResolver;
 
+    private volatile Set<String> brandNames = Set.of();
+    private volatile long brandNamesLoadedAt;
+
     @Transactional(readOnly = true)
     public SearchResponse search(String q, String goalParam, String sortParam, int page, int size, Actor actor) {
+        return search(q, goalParam, sortParam, page, size, null, null, actor);
+    }
+
+    @Transactional(readOnly = true)
+    public SearchResponse search(String q, String goalParam, String sortParam, int page, int size,
+                                 Long snapshot, Integer sortVersion, Actor actor) {
         String raw = q == null ? "" : q.trim();
         if (raw.isEmpty()) {
             throw new CustomException(ErrorCode.BAD_REQUEST, "검색어(q)는 필수입니다.");
@@ -79,7 +94,8 @@ public class ProductSearchService {
         int slot = EerBand.slot(goal, band);
         ListSort sort = ListSort.from(sortParam, ListSort.SEARCH_DEFAULT);
         Owner owner = ownerResolver.resolveOrNull(actor);
-        SortContext sortContext = sortContextResolver.resolve(actor);
+        SortContext sortContext = sortContextResolver.resolve(actor, page, snapshot, sortVersion);
+        if (isBrandName(normalized)) sortContext = sortContext.withoutBrandSpread();
 
         Predicate exact = searchRepository.exactPredicate(raw, normalized, chosung);
         searchRepository.setSimilarityLimit(settings.similarityThreshold());
@@ -115,7 +131,22 @@ public class ProductSearchService {
 
         return new SearchResponse(raw, goal.name(), band.kcal(), sort.name(), sort.label(), total, page, size,
                 (long) (page + 1) * size < hits.total(), pinned, categoryLink(normalized), cards,
-                didYouMean, sameCategoryTop, noResult, sortContext.ruleVersion());
+                didYouMean, sameCategoryTop, noResult, sortContext.ruleVersion(), sortContext.snapshotIdOrNull());
+    }
+
+    /** 검색어가 브랜드 이름과 같은가 (공백 · 특수문자 무시). 이름 목록은 {@link #BRAND_NAMES_TTL_MS}마다 다시 읽는다. */
+    boolean isBrandName(String normalized) {
+        long now = System.currentTimeMillis();
+        if (now - brandNamesLoadedAt > BRAND_NAMES_TTL_MS) {
+            try {
+                brandNames = listQuery.brandNames().stream().map(SearchNormalizer::normalize)
+                        .filter(s -> !s.isEmpty()).collect(Collectors.toUnmodifiableSet());
+            } catch (RuntimeException e) {
+                // 못 읽으면 직전 목록 그대로 — 브랜드 나누기를 한 번 더 할 뿐 목록은 정상
+            }
+            brandNamesLoadedAt = now;
+        }
+        return brandNames.contains(normalized);
     }
 
     /** 검색어가 중분류(또는 합산 칩) 이름과 같으면 그 순위로 가는 길. */
