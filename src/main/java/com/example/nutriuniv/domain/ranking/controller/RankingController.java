@@ -13,6 +13,7 @@ import com.example.nutriuniv.domain.ranking.service.RankingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,7 +28,14 @@ import java.util.List;
 public class RankingController {
 
     private static final String FILTER_DOC = " 필터: brands(브랜드 줄 이름, 「제조 ○○」 포함) · nutrients(LOW_SUGAR·ZERO_SUGAR·LOW_CALORIE·ZERO_CALORIE·HIGH_PROTEIN·LOW_FAT) · "
-            + "sellers(COUPANG·CU·GS25·SEVEN_ELEVEN·EMART24·OLIVE_YOUNG·KURLY — 지금 자료가 있는 곳은 COUPANG 뿐). 탭끼리 AND, 탭 안 OR.";
+            + "sellers(COUPANG·CU·GS25·SEVEN_ELEVEN·EMART24·OLIVE_YOUNG·KURLY — 지금 자료가 있는 곳은 COUPANG 뿐). 탭끼리 AND, 탭 안 OR. 여러 값은 이름을 되풀이해 보냅니다(brands=A&brands=B).";
+    private static final String BRANDS_DOC = "브랜드 줄 이름 — 여러 개면 brands=A&brands=B 로 나눠 보냅니다. 쉼표로 나누지 않으므로 「○○ CO.,LTD.」처럼 쉼표가 든 이름도 한 번만 보내면 됩니다.";
+
+    /** 같은 이름으로 온 값을 그대로 (Spring 은 값이 하나면 쉼표에서 나눠 List 로 바꾼다 — 브랜드 이름에는 쉼표가 들어 있다). */
+    private static List<String> unsplit(HttpServletRequest http, String name) {
+        String[] values = http.getParameterValues(name);
+        return values == null ? null : List.of(values);
+    }
 
     private final RankingService rankingService;
 
@@ -50,15 +58,16 @@ public class RankingController {
             @Parameter(description = "칩 코드 (중분류 4자리 · 합산 칩)") @RequestParam(required = false) String category,
             @Parameter(description = "WEIGHT_LOSS | MUSCLE_GAIN") @RequestParam(required = false) String goal,
             @Parameter(description = ListSort.API_DOC) @RequestParam(required = false) String sort,
-            @RequestParam(required = false) List<String> brands,
+            @Parameter(description = BRANDS_DOC) @RequestParam(required = false) List<String> brands,
             @RequestParam(required = false) List<String> nutrients,
             @RequestParam(required = false) List<String> sellers,
+            HttpServletRequest http,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @Parameter(description = ListSort.SNAPSHOT_DOC) @RequestParam(required = false) Long snapshot,
             @Parameter(description = ListSort.SORT_VERSION_DOC) @RequestParam(required = false) Integer sortVersion) {
         return ResponseEntity.ok(CommonResponse.success(rankingService.ranking(category, goal, sort,
-                RankingService.filters(brands, nutrients, sellers), page, size, snapshot, sortVersion, actor)));
+                RankingService.filters(unsplit(http, "brands"), nutrients, sellers), page, size, snapshot, sortVersion, actor)));
     }
 
     @Operation(summary = "랭킹 첫 화면 (종류를 고르지 않았을 때)",
@@ -69,11 +78,12 @@ public class RankingController {
     public ResponseEntity<CommonResponse<LeadersResponse>> leaders(
             Actor actor,
             @Parameter(description = "WEIGHT_LOSS | MUSCLE_GAIN") @RequestParam(required = false) String goal,
-            @RequestParam(required = false) List<String> brands,
+            @Parameter(description = BRANDS_DOC) @RequestParam(required = false) List<String> brands,
             @RequestParam(required = false) List<String> nutrients,
-            @RequestParam(required = false) List<String> sellers) {
+            @RequestParam(required = false) List<String> sellers,
+            HttpServletRequest http) {
         return ResponseEntity.ok(CommonResponse.success(rankingService.leaders(goal,
-                RankingService.filters(brands, nutrients, sellers), actor)));
+                RankingService.filters(unsplit(http, "brands"), nutrients, sellers), actor)));
     }
 
     @Operation(summary = "대분류 전체 순위",
@@ -83,30 +93,33 @@ public class RankingController {
             Actor actor,
             @Parameter(description = "대분류 코드 2자리") @RequestParam String major,
             @RequestParam(required = false) String goal,
-            @RequestParam(required = false) List<String> brands,
+            @Parameter(description = BRANDS_DOC) @RequestParam(required = false) List<String> brands,
             @RequestParam(required = false) List<String> nutrients,
-            @RequestParam(required = false) List<String> sellers) {
+            @RequestParam(required = false) List<String> sellers,
+            HttpServletRequest http) {
         return ResponseEntity.ok(CommonResponse.success(rankingService.overview(major, goal,
-                RankingService.filters(brands, nutrients, sellers), actor)));
+                RankingService.filters(unsplit(http, "brands"), nutrients, sellers), actor)));
     }
 
     @Operation(summary = "필터 시트 (SRCH_008)",
             description = "count = 지금 필터 조합의 제품 수(「000개 제품 보기」). nutrients 6칩은 그 분류에서 85% 초과 또는 10개 미만이면 hidden. " +
-                    "brands.top = 많이 만드는 확인된 브랜드 8곳(2025 생산량 자료가 없어 지금은 제품 수 순), totalBrands = 「브랜드 더 보기 (n곳)」. category 는 칩 또는 대분류 코드." + FILTER_DOC)
+                    "brands.top = 많이 만드는 확인된 브랜드 8곳(2025 생산량 자료가 없어 지금은 제품 수 순), totalBrands = 「브랜드 더 보기 (n곳)」. " +
+                    "category 는 칩 또는 대분류 코드 — 없으면(첫 화면) 순위에 보이는 제품 전체에서 셉니다." + FILTER_DOC)
     @GetMapping("/rankings/filters")
     public ResponseEntity<CommonResponse<FilterSheetResponse>> filters(
-            @RequestParam String category,
-            @RequestParam(required = false) List<String> brands,
+            @RequestParam(required = false) String category,
+            @Parameter(description = BRANDS_DOC) @RequestParam(required = false) List<String> brands,
             @RequestParam(required = false) List<String> nutrients,
-            @RequestParam(required = false) List<String> sellers) {
-        return ResponseEntity.ok(CommonResponse.success(rankingService.filters(category, RankingService.filters(brands, nutrients, sellers))));
+            @RequestParam(required = false) List<String> sellers,
+            HttpServletRequest http) {
+        return ResponseEntity.ok(CommonResponse.success(rankingService.filters(category, RankingService.filters(unsplit(http, "brands"), nutrients, sellers))));
     }
 
     @Operation(summary = "브랜드 더 보기",
-            description = "그 칩(대분류 코드면 대분류 전체)의 브랜드 줄 전부(「제조 ○○」 포함), 가나다순, 제품 수. q 로 이름 포함 검색.")
+            description = "그 칩(대분류 코드면 대분류 전체, 없으면 순위에 보이는 제품 전체)의 브랜드 줄 전부(「제조 ○○」 포함), 가나다순, 제품 수. q 로 이름 포함 검색.")
     @GetMapping("/rankings/brands")
     public ResponseEntity<CommonResponse<BrandListResponse>> brands(
-            @RequestParam String category,
+            @RequestParam(required = false) String category,
             @RequestParam(required = false) String q) {
         return ResponseEntity.ok(CommonResponse.success(rankingService.brands(category, q)));
     }
