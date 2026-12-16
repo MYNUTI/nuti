@@ -19,3 +19,6 @@
 -- [확인] 대기 목록 수요 상위
 -- SELECT type, COALESCE(barcode, keyword, product_id::text) AS identifier, request_count, status, last_requested_at
 -- FROM analysis_requests ORDER BY request_count DESC, last_requested_at DESC LIMIT 50;
+
+-- [12-16] 새 제품 요청이 완료될 때 등록된 제품 (내 기록 › 분석 요청에서 결과로 가는 길). ddl-auto=update 가 만들지만 손으로 만들 때:
+-- ALTER TABLE v2.analysis_requests ADD COLUMN IF NOT EXISTS result_product_id BIGINT;

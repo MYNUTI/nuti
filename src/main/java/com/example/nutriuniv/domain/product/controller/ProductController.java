@@ -106,7 +106,7 @@ public class ProductController {
     // GET /products/compare
     @Operation(summary = "제품 비교 (v3 COMP_002)",
             description = "ids(쉼표 구분, 서로 다른 2~4개, 요청 순서 유지). 제품마다 카드(두 목표 점수·등급), 1회 제공량, 성분표 10줄(100g·1회 제공량 값, 1일 기준치 %, 단계). " +
-                    "값이 없으면 value=null(0 과 구분). 개수가 맞지 않으면 400 INVALID_QUERY_PARAM, 없는·비활성 제품이 있으면 404 PRODUCT_NOT_FOUND.")
+                    "값이 없으면 value=null(0 과 구분). 개수가 맞지 않으면 400 INVALID_QUERY_PARAM. 없는·비활성 제품은 items 에서 빼고 missingIds 로 알려 줍니다(남은 제품이 1개 이하여도 200).")
     @GetMapping("/products/compare")
     public ResponseEntity<CommonResponse<CompareResponse>> compare(
             Actor actor,

@@ -2,6 +2,7 @@ package com.example.nutriuniv.domain.ranking.service;
 
 import com.example.nutriuniv.domain.goal.entity.GoalType;
 import com.example.nutriuniv.domain.grade.calc.EerBand;
+import com.example.nutriuniv.domain.product.repository.ProductListQuery.Filters;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -83,6 +84,7 @@ public class LeaderWarmer {
         try {
             overviews = rankingService.warmOverviews(EerBand.DEFAULT);
             rankingService.homeSellerCounts();
+            rankingService.filters(null, Filters.NONE);    // 첫 화면 필터 시트 (전체 제품을 세서 1~2초)
         } catch (Exception e) {
             extras = false;
             log.warn("[RANKING] 대분류 · 홈 미리 계산 실패", e);

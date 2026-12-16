@@ -37,12 +37,14 @@ public class AdminAnalysisRequestController {
     // PATCH /admin/analysis-requests/{requestId}
     @Operation(summary = "요청 상태 변경",
             description = "ANALYZING(분석 중) | REVIEWING(확인 중) | DONE(완료) | FAILED(분석 못 함). 옛 값 WAITING · PROCESSING · HOLD 도 새 값으로 받습니다. " +
-                    "완료해도 행을 지우지 않습니다(수요 지표). DONE · FAILED 로 바꾸면 처리 시각 · 처리자를 기록합니다.")
+                    "완료해도 행을 지우지 않습니다(수요 지표). DONE · FAILED 로 바꾸면 처리 시각 · 처리자를 기록합니다. " +
+                    "새 제품 요청(NEW_PRODUCT)을 DONE 으로 바꿀 때 productId 에 등록된 제품을 넣으면 요청한 사람이 내 기록에서 결과로 갑니다 " +
+                    "(바코드 요청은 비워도 그 바코드의 제품을 찾아 넣음). 없는 제품이면 404.")
     @PatchMapping("/admin/analysis-requests/{requestId}")
     public ResponseEntity<CommonResponse<Void>> updateStatus(Actor actor,
                                                              @Parameter(description = "요청 ID") @PathVariable Long requestId,
                                                              @RequestBody AdminAnalysisRequestStatusRequest request) {
-        analysisRequestService.updateStatus(requestId, request.getStatus(), actor.userId());
+        analysisRequestService.updateStatus(requestId, request.getStatus(), request.getProductId(), actor.userId());
         return ResponseEntity.ok(CommonResponse.success(null));
     }
 }

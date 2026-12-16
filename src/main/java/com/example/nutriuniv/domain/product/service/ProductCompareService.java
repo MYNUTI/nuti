@@ -29,9 +29,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 더 맞는 제품 (v3 COMP_001) · 비교 (COMP_002).
@@ -130,8 +132,10 @@ public class ProductCompareService {
         EerBand band = kcalBandResolver.resolve(actor);
         Owner owner = ownerResolver.resolveOrNull(actor);
 
-        List<ProductCard> cards = cardService.cards(ids, goal, band, owner, null);
-        if (cards.size() != ids.size()) throw new CustomException(ErrorCode.PRODUCT_NOT_FOUND);
+        List<ProductCard> cards = cardService.cards(ids, goal, band, owner, null);   // 없는 · 비활성 제품은 빠진다
+        Set<Long> found = new HashSet<>();
+        for (ProductCard c : cards) found.add(c.productId());
+        List<Long> missing = ids.stream().filter(id -> !found.contains(id)).toList();
         Map<Long, ProductNutrient> nutrients = new HashMap<>();
         productNutrientRepository.findAllById(ids).forEach(n -> nutrients.put(n.getId(), n));
         double trans = ProductResultService.threshold(calibrationService.current(), Nutrient.TRANS_FAT);
@@ -145,7 +149,7 @@ public class ProductCompareService {
                     ServingSize.basisOf(serving),
                     n == null ? List.of() : ProductResultService.nutrientRows(n, ProductResultService.per100g(n), trans, Map.of())));
         }
-        return new CompareResponse(goal.name(), band.kcal(), items);
+        return new CompareResponse(goal.name(), band.kcal(), items, missing);
     }
 
     public static List<Long> parseIds(String raw) {

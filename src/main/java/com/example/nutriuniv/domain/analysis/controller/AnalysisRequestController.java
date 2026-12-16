@@ -37,7 +37,7 @@ public class AnalysisRequestController {
 
     // GET /analysis-requests/popular
     @Operation(summary = "많이 요청된 제품 (v3 CTRB_006)",
-            description = "아직 분석 전(분석 중 · 확인 중)인 요청을 요청한 기기 수 많은 순으로. 바코드만 있는 요청은 이름이 없어 빠집니다.")
+            description = "아직 분석 전(분석 중 · 확인 중)인 요청을 요청한 기기 수 많은 순으로. 바코드만 있는 요청은 이름이 없어 빠집니다. 「찍기」에 넘길 productId · barcode · keyword 는 있는 것만 줍니다(없으면 null).")
     @GetMapping("/analysis-requests/popular")
     public ResponseEntity<CommonResponse<PopularRequestResponse>> popular(
             @Parameter(description = "개수 (1~30)") @RequestParam(defaultValue = "10") int limit) {

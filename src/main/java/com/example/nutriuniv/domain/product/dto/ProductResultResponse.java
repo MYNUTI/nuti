@@ -26,6 +26,7 @@ public record ProductResultResponse(
         Serving serving,            // 1회 제공량이 없으면 null
         String basis,               // 100g | 100mL
         int kcalBand,               // 감량 점수에 쓴 하루 칼로리 구간
+        boolean bodyApplied,        // 저장한 몸 정보로 구간을 정했는가 — 「내 몸에 맞춤」 표시 (아니면 기본 2,000)
         String gradeVersion,        // 기준선 버전 — 점수가 없으면 null
         List<GoalResult> goals,
         List<NutrientRow> nutrients,

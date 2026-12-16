@@ -24,6 +24,11 @@ public class KcalBandResolver {
         return EerBand.DEFAULT;
     }
 
+    /** resolve 가 저장한 몸 정보의 구간을 썼는가 (「내 몸에 맞춤」 표시). 구간이 2,000 이어도 몸 정보로 정했으면 true. */
+    public boolean bodyApplied(Actor actor) {
+        return actor != null && actor.isLoggedIn() && bodyProfileService.storedBand(actor.userId()) != null;
+    }
+
     /** 로그인 유저 id 기준 (목록 · 추천처럼 Actor 를 받지 않는 호출부). null 이면 2,000. */
     public EerBand resolveUser(Long userId) {
         if (userId == null) return EerBand.DEFAULT;
