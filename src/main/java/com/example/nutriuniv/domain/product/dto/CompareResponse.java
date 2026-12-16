@@ -5,11 +5,13 @@ import java.util.List;
 /**
  * GET /products/compare (v3 COMP_002) — 2~4개를 요청 순서대로. 카드(두 목표 점수 · 등급) + 1회 제공량 + 성분표 10줄.
  * nutrients[].per100g · perServing 의 value 가 null 이면 표시 없음(0 과 구분).
+ * 없어진(없는 · 비활성) 제품은 items 에서 빼고 missingIds 로 알려 준다 — 비교함에서 그 제품만 지우면 된다.
  */
 public record CompareResponse(
         String goal,
         int kcalBand,
-        List<Item> items
+        List<Item> items,
+        List<Long> missingIds       // 요청했지만 없어진 제품 ID (없으면 빈 목록)
 ) {
 
     public record Item(

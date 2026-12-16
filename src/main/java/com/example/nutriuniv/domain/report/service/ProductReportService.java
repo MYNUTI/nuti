@@ -70,10 +70,7 @@ public class ProductReportService {
         Set<ReportType> types = new LinkedHashSet<>();
         for (String r : raw) types.add(ReportType.from(r));
 
-        String content = request.getContent() == null ? "" : request.getContent().trim();
-        if (types.contains(ReportType.OTHER) && content.isEmpty()) {
-            throw new CustomException(ErrorCode.BAD_REQUEST, "기타를 고르면 내용을 적어 주세요.");
-        }
+        String content = request.getContent() == null ? "" : request.getContent().trim();   // 자세한 내용은 늘 선택 (CTRB_008)
         if (content.length() > ProductReport.MAX_CONTENT_LENGTH) {
             throw new CustomException(ErrorCode.BAD_REQUEST, "content는 " + ProductReport.MAX_CONTENT_LENGTH + "자 이하여야 합니다.");
         }

@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * POST /products/{productId}/reports 입력 (v3 CTRB_008).
- * reportTypes 여러 개(고른 항목마다 한 행) — 옛 클라이언트의 reportType 하나도 받는다. content 는 OTHER 를 고르면 필수, 아니면 선택.
+ * reportTypes 여러 개(고른 항목마다 한 행) — 옛 클라이언트의 reportType 하나도 받는다. content(자세한 내용)는 늘 선택(CTRB_008).
  * v3 는 연락처를 받지 않는다(contactEmail 이 와도 버린다).
  */
 @Getter

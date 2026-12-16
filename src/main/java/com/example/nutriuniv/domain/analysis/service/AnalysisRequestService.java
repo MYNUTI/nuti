@@ -189,7 +189,9 @@ public class AnalysisRequestService {
     public PopularRequestResponse popular(int limit) {
         int n = Math.max(1, Math.min(limit, 30));
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT r.id, r.product_name, r.brand_name, r.keyword, p.name AS fill_name, r.request_count, r.status
+                SELECT r.id, r.product_name, r.brand_name, r.keyword, p.name AS fill_name, r.request_count, r.status,
+                       r.product_id, COALESCE(r.barcode, r.origin_barcode) AS barcode,
+                       COALESCE(r.keyword, r.origin_keyword) AS any_keyword
                   FROM analysis_requests r
                   LEFT JOIN products p ON p.id = r.product_id
                  WHERE r.status IN ('ANALYZING', 'REVIEWING')
@@ -203,8 +205,10 @@ public class AnalysisRequestService {
             String display = name != null ? (brand == null ? name : brand + " " + name)
                     : m.get("keyword") != null ? (String) m.get("keyword") : (String) m.get("fill_name");
             AnalysisRequestStatus st = AnalysisRequestStatus.valueOf((String) m.get("status"));
+            Number productId = (Number) m.get("product_id");
             return new PopularRequestResponse.Item(((Number) m.get("id")).longValue(), display,
-                    ((Number) m.get("request_count")).intValue(), st.name(), st.label());
+                    ((Number) m.get("request_count")).intValue(), st.name(), st.label(),
+                    productId == null ? null : productId.longValue(), (String) m.get("barcode"), (String) m.get("any_keyword"));
         }).toList();
         return new PopularRequestResponse(items);
     }
@@ -280,11 +284,33 @@ public class AnalysisRequestService {
     }
 
     @Transactional
-    public void updateStatus(Long requestId, String statusParam, Long adminUserId) {
+    public void updateStatus(Long requestId, String statusParam, Long resultProductId, Long adminUserId) {
         AnalysisRequestStatus next = AnalysisRequestStatus.from(statusParam);
         AnalysisRequest request = requestRepository.findById(requestId)
                 .orElseThrow(() -> new CustomException(ErrorCode.RESOURCE_NOT_FOUND, "존재하지 않는 요청입니다."));
-        request.changeStatus(next, adminUserId);
+        Long result = null;
+        if (next == AnalysisRequestStatus.DONE && request.getType() == AnalysisRequestType.NEW_PRODUCT) {
+            if (resultProductId != null) {
+                if (!productRepository.existsById(resultProductId)) throw new CustomException(ErrorCode.PRODUCT_NOT_FOUND);
+                result = resultProductId;
+            } else {
+                result = productByBarcode(request);
+            }
+        }
+        request.changeStatus(next, adminUserId, result);
+    }
+
+    /** 바코드로 들어온 새 제품 요청이면 그 바코드에 지금 연결된 제품 (여럿이면 id 가 가장 작은 것). 없으면 null. */
+    public Long productByBarcode(AnalysisRequest request) {
+        String barcode = request.getBarcode() != null ? request.getBarcode() : request.getOriginBarcode();
+        if (barcode == null) return null;
+        String normalized;
+        try {
+            normalized = BarcodeNormalizer.normalize(barcode);
+        } catch (CustomException e) {
+            return null;
+        }
+        return productRepository.findByBarcode(normalized).stream().findFirst().map(Product::getId).orElse(null);
     }
 
     // ── upsert ────────────────────────────────────────────────────────────────────
