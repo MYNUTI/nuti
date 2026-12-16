@@ -92,6 +92,19 @@ class DailyReferenceTest {
     }
 
     @Test
+    void 목록_카드_아쉬운_점_태그도_내_하루_기준을_따른다() {
+        DailyReference man = DailyReference.personal(true, 25, 2500);
+        Map<Nutrient, BigDecimal> v = sodiumOnly("450").per100g();
+        assertTrue(NutrientEvaluator.tags(GoalType.WEIGHT_LOSS, v, null, false).stream()
+                .anyMatch(t -> "BAD".equals(t.type())));
+        assertTrue(NutrientEvaluator.tags(GoalType.WEIGHT_LOSS, v, null, false, man).stream()
+                .noneMatch(t -> "BAD".equals(t.type())));                                             // 카드에는 1일 기준치로 다시 고르지 않는다
+        Map<Nutrient, BigDecimal> salty = sodiumOnly("470").per100g();
+        assertTrue(NutrientEvaluator.tags(GoalType.WEIGHT_LOSS, salty, null, false, man).stream()
+                .anyMatch(t -> "BAD".equals(t.type())));
+    }
+
+    @Test
     void 점수가_낮은데_내_하루_기준_아쉬운_점이_없으면_1일_기준치로_다시_고른다() {
         DailyReference man = DailyReference.personal(true, 25, 2500);
         Judged low = NutrientEvaluator.judge(GoalType.WEIGHT_LOSS, sodiumOnly("450"), TRANS, man, true);

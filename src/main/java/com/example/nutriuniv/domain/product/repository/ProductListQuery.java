@@ -401,22 +401,30 @@ public class ProductListQuery {
     // ── 더 맞는 제품 (COMP_001) ───────────────────────────────────────────────────
 
     /** 제품마다 같은 중분류에서 그 목표 점수가 더 높은 순위 대상 제품 수. 점수 · 중분류가 없는 제품은 키가 없다. */
-    public Map<Long, Long> betterCounts(Collection<Long> ids, GoalType goal, int slot) {
+    /** better: 같은 중분류에서 점수가 더 높은 순위 대상 수 · sameCategory: 단종 제품만 — 같은 중분류 순위 대상 수(다음 순위 제품 · RSLT_010), 그 밖은 0. */
+    public record BetterCount(long better, long sameCategory) {}
+
+    public Map<Long, BetterCount> betterCounts(Collection<Long> ids, GoalType goal, int slot) {
         if (ids == null || ids.isEmpty()) return Collections.emptyMap();
         String in = String.join(",", Collections.nCopies(ids.size(), "?"));
-        List<Object> args = new ArrayList<>(List.of(goal.name(), slot, goal.name(), slot));
+        List<Object> args = new ArrayList<>(List.of(goal.name(), slot, goal.name(), slot, goal.name(), slot));
         args.addAll(ids);
         String sql = """
                 SELECT x.id,
                        (SELECT COUNT(*) FROM products p
                           JOIN product_grades pg ON pg.product_id = p.id AND pg.goal = ? AND pg.eer_band = ?
-                         WHERE p.category_id = x.category_id AND p.is_active = TRUE AND %s AND pg.score > xg.score) AS better
+                         WHERE p.category_id = x.category_id AND p.is_active = TRUE AND %s AND pg.score > xg.score) AS better,
+                       CASE WHEN x.is_discontinued THEN
+                       (SELECT COUNT(*) FROM products p
+                          JOIN product_grades pg ON pg.product_id = p.id AND pg.goal = ? AND pg.eer_band = ?
+                         WHERE p.category_id = x.category_id AND p.is_active = TRUE AND %s AND p.id <> x.id)
+                       ELSE 0 END AS same_category
                   FROM products x
                   JOIN product_grades xg ON xg.product_id = x.id AND xg.goal = ? AND xg.eer_band = ?
                  WHERE x.category_id IS NOT NULL AND x.id IN (%s)
-                """.formatted(RANKABLE, in);
-        Map<Long, Long> out = new HashMap<>();
-        jdbcTemplate.query(sql, rs -> { out.put(rs.getLong(1), rs.getLong(2)); }, args.toArray());
+                """.formatted(RANKABLE, RANKABLE, in);
+        Map<Long, BetterCount> out = new HashMap<>();
+        jdbcTemplate.query(sql, rs -> { out.put(rs.getLong(1), new BetterCount(rs.getLong(2), rs.getLong(3))); }, args.toArray());
         return out;
     }
 

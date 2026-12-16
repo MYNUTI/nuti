@@ -39,6 +39,13 @@ public class KcalBandResolver {
         return DailyReference.STANDARD;
     }
 
+    /** 로그인 유저 id 기준 하루 기준 (목록 카드처럼 Actor 를 받지 않는 호출부). null 이면 1일 기준치. */
+    public DailyReference dailyReferenceUser(Long userId) {
+        if (userId == null) return DailyReference.STANDARD;
+        DailyReference ref = bodyProfileService.storedReference(userId);
+        return ref != null ? ref : DailyReference.STANDARD;
+    }
+
     /** 로그인 유저 id 기준 (목록 · 추천처럼 Actor 를 받지 않는 호출부). null 이면 2,000. */
     public EerBand resolveUser(Long userId) {
         if (userId == null) return EerBand.DEFAULT;

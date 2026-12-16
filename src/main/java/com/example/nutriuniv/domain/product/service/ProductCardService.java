@@ -1,8 +1,10 @@
 package com.example.nutriuniv.domain.product.service;
 
 import com.example.nutriuniv.common.security.Owner;
+import com.example.nutriuniv.domain.body.service.KcalBandResolver;
 import com.example.nutriuniv.domain.goal.entity.GoalType;
 import com.example.nutriuniv.domain.grade.calc.Calibration;
+import com.example.nutriuniv.domain.grade.calc.DailyReference;
 import com.example.nutriuniv.domain.grade.calc.EerBand;
 import com.example.nutriuniv.domain.grade.calc.GradeFormula;
 import com.example.nutriuniv.domain.grade.calc.NutrientEvaluator;
@@ -47,6 +49,7 @@ public class ProductCardService {
     private final CalibrationService calibrationService;
     private final SavedProductRepository savedProductRepository;
     private final ProductListQuery listQuery;
+    private final KcalBandResolver kcalBandResolver;
 
     /** 카드를 만들 때 읽는 한 줄 — 비교 · 더 맞는 제품이 성분값을 다시 쓴다. */
     public record Row(long id, String name, String imageUrl, String brandLine, boolean discontinued,
@@ -81,25 +84,34 @@ public class ProductCardService {
         Map<Long, Map<GoalType, GradeRow>> grades = grades(rows.keySet(), band);
         Set<Long> saved = savedIds(owner);
         Calibration cal = calibrationService.current();
+        // 아쉬운 점 태그 — 몸 정보에 맞춘 계정은 내 하루 기준 (CORE_004 11-30). 목록 캐시는 id 만 들고 카드는 요청마다 만든다
+        DailyReference ref = owner != null && owner.isUser() ? kcalBandResolver.dailyReferenceUser(owner.userId()) : DailyReference.STANDARD;
 
         List<ProductCard> out = new ArrayList<>(ids.size());
         for (Long id : ids) {
             Row r = rows.get(id);
             if (r == null) continue;
-            out.add(card(r, grades.getOrDefault(id, Map.of()), goal, band, cal, saved.contains(id), sort));
+            out.add(card(r, grades.getOrDefault(id, Map.of()), goal, band, cal, saved.contains(id), sort, ref));
         }
         return out;
     }
 
-    /** 카드에 「더 맞는 제품」 판정을 붙인다 (기록 · 즐겨찾기 · 결과). */
+    /** 카드에 「더 맞는 제품」 판정을 붙인다 (기록 · 즐겨찾기 · 결과). 단종 · 생산 중단 제품은 결과 화면과 같은 판정(RSLT_010). */
     public List<ProductCard> withBetter(List<ProductCard> cards, GoalType goal, EerBand band) {
         List<Long> scored = cards.stream().filter(c -> c.grade(goal.name()) != null).map(ProductCard::productId).toList();
-        Map<Long, Long> counts = listQuery.betterCounts(scored, goal, EerBand.slot(goal, band));
+        Map<Long, ProductListQuery.BetterCount> counts = listQuery.betterCounts(scored, goal, EerBand.slot(goal, band));
         return cards.stream().map(c -> {
             ProductCard.GoalGrade g = c.grade(goal.name());
             if (g == null) return c;
-            return c.withBetter(better(g.grade(), counts.getOrDefault(c.productId(), 0L)));
+            ProductListQuery.BetterCount n = counts.getOrDefault(c.productId(), new ProductListQuery.BetterCount(0, 0));
+            return c.withBetter(better(g.grade(), n.better(), discontinued(c.state()), n.sameCategory()));
         }).toList();
+    }
+
+    /** 단종 · 생산 중단(재고 판매 중 포함) 상태인가 — products.is_discontinued 와 같다. */
+    static boolean discontinued(String state) {
+        return ProductState.DISCONTINUED.name().equals(state) || ProductState.PRODUCTION_STOPPED.name().equals(state)
+                || ProductState.STOCK_REMAINING.name().equals(state);
     }
 
     public static ProductCard.BetterChoice better(String grade, long count) {
@@ -143,7 +155,7 @@ public class ProductCardService {
     // ── 내부 ─────────────────────────────────────────────────────────────────────
 
     private ProductCard card(Row r, Map<GoalType, GradeRow> grades, GoalType goal, EerBand band,
-                             Calibration cal, boolean saved, ListSort sort) {
+                             Calibration cal, boolean saved, ListSort sort, DailyReference ref) {
         ProductStatus status = r.status();
         ProductState state = ProductState.of(r.scoreExcluded(), status, r.discontinued(), r.linkStatus(), r.affiliateUrl(), r.lastSyncedAt(),
                 r.missedRefreshes());
@@ -160,7 +172,7 @@ public class ProductCardService {
                 }
                 goals.add(new ProductCard.GoalGrade(g.name(), gr.score(), gr.grade().name(), calibrationService.label(g, gr.grade())));
             }
-            tags = NutrientEvaluator.tags(goal, r.per100g(), r.fatPer100g(), r.perMl()).stream()
+            tags = NutrientEvaluator.tags(goal, r.per100g(), r.fatPer100g(), r.perMl(), ref).stream()
                     .map(t -> new ProductCard.Tag(t.text(), t.type())).toList();
         }
         return new ProductCard(r.id(), r.name(), r.brandLine(), r.imageUrl(), state.name(), state.label(),
