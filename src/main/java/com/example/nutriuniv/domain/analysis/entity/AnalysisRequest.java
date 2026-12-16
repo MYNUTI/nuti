@@ -48,6 +48,9 @@ public class AnalysisRequest {
     @Column(name = "product_id")
     private Long productId;                 // NUTRITION_FILL
 
+    @Column(name = "result_product_id")
+    private Long resultProductId;           // NEW_PRODUCT — 완료(DONE)로 바꿀 때 이 요청으로 등록된 제품 (내 기록에서 결과로 가는 길)
+
     @Column(name = "product_name", length = NAME_MAX_LENGTH)
     private String productName;             // 제품명 요청 — 이름
 
@@ -115,8 +118,10 @@ public class AnalysisRequest {
     }
 
     /** 관리자 상태 변경. DONE·FAILED 로 바꾸면 처리 시각·처리자를 남긴다. */
-    public void changeStatus(AnalysisRequestStatus next, Long adminUserId) {
+    /** resultProductId: DONE 일 때만 남긴다 (다른 상태로 되돌리면 지운다). */
+    public void changeStatus(AnalysisRequestStatus next, Long adminUserId, Long resultProductId) {
         this.status = next;
+        this.resultProductId = next == AnalysisRequestStatus.DONE ? resultProductId : null;
         if (next.isTerminal()) {
             this.processedAt = LocalDateTime.now();
             this.processedBy = adminUserId;

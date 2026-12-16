@@ -298,11 +298,13 @@ public class RankingService {
 
     // ── GET /rankings/filters · /rankings/brands ──────────────────────────────────
 
+    /** code 가 없으면(첫 화면 · 종류를 고르지 않았을 때) 순위에 보이는 제품 전체에서 센다. */
     @Transactional(readOnly = true)
     public FilterSheetResponse filters(String code, Filters filters) {
         Scope scope = scope(code);
+        String key = cacheKey(code);
         // 전체 · 필터에 맞는 수 · 영양 칩 · 판매처를 쿼리 한 번으로, 브랜드는 따로 한 번 (예전에는 4번 이상)
-        ProductListQuery.SheetCounts counts = cache.get(List.of("sheet", code, filters), chipStats.version(),
+        ProductListQuery.SheetCounts counts = cache.get(List.of("sheet", key, filters), chipStats.version(),
                 () -> listQuery.sheetCounts(scope, filters));
         List<NutrientChip> nutrients = new ArrayList<>();
         for (FilterChip c : FilterChip.values()) {
@@ -311,7 +313,7 @@ public class RankingService {
             nutrients.add(new NutrientChip(c.name(), c.label(), c.rule(), n, hidden));
         }
 
-        List<ProductListQuery.BrandCount> brands = brandCounts(code, scope);
+        List<ProductListQuery.BrandCount> brands = brandCounts(key, scope);
         List<BrandItem> top = brands.stream().filter(ProductListQuery.BrandCount::confirmed).limit(TOP_BRANDS)
                 .map(b -> new BrandItem(b.name(), b.count())).toList();
 
@@ -322,14 +324,15 @@ public class RankingService {
         return new FilterSheetResponse(counts.matched(), nutrients, new Brands(top, brands.size()), sellers);
     }
 
-    private List<ProductListQuery.BrandCount> brandCounts(String code, Scope scope) {
-        return cache.get(List.of("brands", code), chipStats.version(), () -> listQuery.brandCounts(scope));
+    private List<ProductListQuery.BrandCount> brandCounts(String key, Scope scope) {
+        return cache.get(List.of("brands", key), chipStats.version(), () -> listQuery.brandCounts(scope));
     }
 
+    /** code 가 없으면 순위에 보이는 제품 전체의 브랜드. */
     @Transactional(readOnly = true)
     public BrandListResponse brands(String code, String q) {
         String needle = q == null ? "" : q.trim();
-        List<BrandItem> items = brandCounts(code, scope(code)).stream()
+        List<BrandItem> items = brandCounts(cacheKey(code), scope(code)).stream()
                 .filter(b -> needle.isEmpty() || b.name().contains(needle))
                 .sorted(Comparator.comparing(ProductListQuery.BrandCount::name))
                 .map(b -> new BrandItem(b.name(), b.count()))
@@ -400,13 +403,16 @@ public class RankingService {
     }
 
     /** 칩 코드면 그 칩, 대분류 코드면 대분류 전체. */
+    /** 필터 시트 · 브랜드 목록의 범위 — 분류 코드가 없으면 전체. */
     private Scope scope(String code) {
-        if (code == null || code.isBlank()) {
-            throw new CustomException(ErrorCode.BAD_REQUEST, "category(분류 코드)는 필수입니다.");
-        }
+        if (code == null || code.isBlank()) return Scope.all();
         Category c = tree().byCode(code.trim());
         if (c == null) throw new CustomException(ErrorCode.RESOURCE_NOT_FOUND, "없는 분류입니다.");
         return c.getParent() == null ? Scope.major(c.getId()) : Scope.chip(c.getId());
+    }
+
+    private static String cacheKey(String code) {
+        return code == null || code.isBlank() ? "*" : code.trim();
     }
 
     private Chip chip(Category c) {

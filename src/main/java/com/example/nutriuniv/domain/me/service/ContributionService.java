@@ -5,8 +5,10 @@ import com.example.nutriuniv.common.security.Owner;
 import com.example.nutriuniv.domain.analysis.entity.AnalysisRequest;
 import com.example.nutriuniv.domain.analysis.entity.AnalysisRequestChannel;
 import com.example.nutriuniv.domain.analysis.entity.AnalysisRequestStatus;
+import com.example.nutriuniv.domain.analysis.entity.AnalysisRequestType;
 import com.example.nutriuniv.domain.analysis.repository.AnalysisRequestEventRepository;
 import com.example.nutriuniv.domain.analysis.repository.AnalysisRequestRepository;
+import com.example.nutriuniv.domain.analysis.service.AnalysisRequestService;
 import com.example.nutriuniv.domain.consent.service.OwnerResolver;
 import com.example.nutriuniv.domain.me.dto.ContributionsResponse;
 import com.example.nutriuniv.domain.product.entity.Product;
@@ -43,6 +45,17 @@ public class ContributionService {
     private final AnalysisRequestRepository requestRepository;
     private final ProductReportRepository reportRepository;
     private final ProductRepository productRepository;
+    private final AnalysisRequestService analysisRequestService;
+
+    /**
+     * 요청 줄을 눌러 갈 제품 — 영양정보 보강 요청은 그 제품, 완료된 새 제품 요청은 등록된 제품
+     * (관리자가 고른 것, 없으면 요청 바코드에 지금 연결된 제품). 그 밖은 null.
+     */
+    private Long productId(AnalysisRequest r) {
+        if (r.getProductId() != null) return r.getProductId();
+        if (r.getType() != AnalysisRequestType.NEW_PRODUCT || r.getStatus() != AnalysisRequestStatus.DONE) return null;
+        return r.getResultProductId() != null ? r.getResultProductId() : analysisRequestService.productByBarcode(r);
+    }
 
     @Transactional(readOnly = true)
     public ContributionsResponse list(Actor actor) {
@@ -71,7 +84,7 @@ public class ContributionService {
                 .filter(row -> requests.containsKey((Long) row[0]))
                 .map(row -> {
                     AnalysisRequest r = requests.get((Long) row[0]);
-                    return new ContributionsResponse.RequestItem(r.getId(), r.kind(), displayName(r, names), r.getProductId(),
+                    return new ContributionsResponse.RequestItem(r.getId(), r.kind(), displayName(r, names), productId(r),
                             r.getStatus().name(), r.getStatus().label(), (LocalDateTime) row[1]);
                 })
                 .toList();

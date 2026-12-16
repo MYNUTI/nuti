@@ -248,6 +248,7 @@ public class ProductResultService {
                 serving == null ? null : new ProductResultResponse.Serving(serving.text(), serving.amount(), serving.unit()),
                 basis,
                 band.kcal(),
+                kcalBandResolver.bodyApplied(actor),
                 scored ? cal.version() : null,
                 goals,
                 nutrient == null ? List.of() : nutrientRows(nutrient, per100g, transFatThreshold, tones),
