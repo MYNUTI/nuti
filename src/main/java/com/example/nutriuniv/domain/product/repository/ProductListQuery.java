@@ -9,8 +9,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-import java.sql.Timestamp;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -33,11 +31,6 @@ public class ProductListQuery {
 
     /** 화면 브랜드 줄 — 브랜드, 없으면 「제조 ○○」 (ProductResultService.brandLine 과 같은 값). */
     public static final String BRAND_LINE = "COALESCE(NULLIF(TRIM(b.name), ''), '제조 ' || NULLIF(TRIM(p.maker), ''))";
-
-    /** 추천순이 보는 최근 본 제품 기간(일). */
-    public static final int REC_VIEW_DAYS = 90;
-    /** 추천 비중에서 저장 1건 = 본 제품 몇 개. */
-    public static final int REC_SAVE_WEIGHT = 3;
 
     private static final String FROM = """
              FROM products p
@@ -126,7 +119,10 @@ public class ProductListQuery {
         return page(scope, rankable, f, goal, slot, sort, null, excludeId, limit, offset);
     }
 
-    /** owner: 추천순에서 볼 사람(계정 또는 기기). 없거나 본 · 저장한 기록이 없으면 추천순은 인기순으로 돈다. */
+    /**
+     * owner: 추천순에서 볼 사람(계정 또는 기기). 1단계에서는 쓰지 않는다 — 내 기록은 새벽 계산(2단계)이 생기면 붙는다.
+     * 그 전까지 추천순은 내 기록 · 인기를 0으로 두고 목표 점수로만 정한다(명세 「못 구한 값은 0」).
+     */
     public Page page(Scope scope, boolean rankable, Filters f, GoalType goal, int slot, ListSort sort, Owner owner,
                      Long excludeId, int limit, int offset) {
         List<Long> ids = ids(scope, rankable, f, goal, slot, sort, owner, excludeId, limit, offset);
@@ -269,16 +265,9 @@ public class ProductListQuery {
 
     private List<Long> ids(Scope scope, boolean rankable, Filters f, GoalType goal, int slot, ListSort sort, Owner owner,
                            Long excludeId, int limit, int offset) {
-        if (sort == ListSort.RECOMMENDED && !hasHistory(owner)) {
-            sort = ListSort.POPULAR;                       // 기록이 없으면 추천할 근거가 없다 — 인기순
-        }
         List<Object> args = new ArrayList<>(List.of(goal.name(), slot));
-        StringBuilder joins = new StringBuilder(
-                " LEFT JOIN product_grades pg ON pg.product_id = p.id AND pg.goal = ? AND pg.eer_band = ?");
-        if (sort == ListSort.RECOMMENDED) {
-            joins.append(affinityJoin("category_id", "rcc", owner, args));
-            joins.append(affinityJoin("brand_id", "rcb", owner, args));
-        }
+        String joins = " LEFT JOIN product_grades pg ON pg.product_id = p.id AND pg.goal = ? AND pg.eer_band = ?";
+        // 2단계: 추천순이면 여기서 새벽 계산 표(내 기록 · 인기)를 LEFT JOIN 하고 ListSort.REC_VALUE 에 더한다
         String where = where(scope, rankable, f, excludeId, args);
         args.add(limit);
         args.add(offset);
@@ -287,47 +276,6 @@ public class ProductListQuery {
                 + " ORDER BY " + sort.orderBy()
                 + " LIMIT ? OFFSET ?";
         return jdbcTemplate.query(sql, (rs, i) -> rs.getLong(1), args.toArray());
-    }
-
-    // ── 추천순 (내 기록) ─────────────────────────────────────────────────────────
-
-    /** 추천할 근거가 있는가 — 최근 {@link #REC_VIEW_DAYS}일 안에 본 제품이나 저장한 제품이 하나라도 있으면. */
-    public boolean hasHistory(Owner owner) {
-        if (owner == null) return false;
-        Boolean b = jdbcTemplate.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM view_history WHERE " + who(owner) + " AND viewed_at >= ?)"
-                        + " OR EXISTS (SELECT 1 FROM user_favorites WHERE " + who(owner) + ")",
-                Boolean.class, ownerId(owner), recSince(), ownerId(owner));
-        return Boolean.TRUE.equals(b);
-    }
-
-    /**
-     * 내 기록(최근 본 제품 1 · 저장 {@link #REC_SAVE_WEIGHT})을 col(category_id | brand_id) 별 비중(합 1)으로 붙인다. 별칭 alias(k, share).
-     * 같은 제품을 여러 번 본 것은 한 번으로 센다. 분류 · 브랜드가 없는 제품은 비중에 넣지 않는다.
-     */
-    private static String affinityJoin(String col, String alias, Owner owner, List<Object> args) {
-        args.add(ownerId(owner));
-        args.add(recSince());
-        args.add(ownerId(owner));
-        return " LEFT JOIN (SELECT h.k, SUM(h.w) / SUM(SUM(h.w)) OVER () AS share FROM ("
-                + "SELECT pp." + col + " AS k, 1.0 AS w FROM (SELECT DISTINCT product_id FROM view_history"
-                + " WHERE " + who(owner) + " AND viewed_at >= ?) v JOIN products pp ON pp.id = v.product_id"
-                + " UNION ALL"
-                + " SELECT pp." + col + ", " + REC_SAVE_WEIGHT + ".0 FROM user_favorites f JOIN products pp ON pp.id = f.product_id"
-                + " WHERE f." + who(owner)
-                + ") h WHERE h.k IS NOT NULL GROUP BY h.k) " + alias + " ON " + alias + ".k = p." + col;
-    }
-
-    private static String who(Owner owner) {
-        return owner.isUser() ? "user_id = ?" : "anonymous_id = ?";
-    }
-
-    private static Object ownerId(Owner owner) {
-        return owner.isUser() ? owner.userId() : owner.anonymousId();
-    }
-
-    private static Timestamp recSince() {
-        return Timestamp.valueOf(LocalDateTime.now().minusDays(REC_VIEW_DAYS));
     }
 
     // ── 필터 시트 (SRCH_008) ──────────────────────────────────────────────────────

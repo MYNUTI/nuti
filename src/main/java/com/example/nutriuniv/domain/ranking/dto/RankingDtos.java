@@ -29,7 +29,7 @@ public final class RankingDtos {
 
     public record Item(int rank, ProductCard product) {}
 
-    /** GET /rankings — 칩 하나의 순위. */
+    /** GET /rankings — 칩 하나의 순위. sortVersion: 이 목록을 정한 정렬 규칙 판(ListSort.RULE_VERSION). */
     public record RankingResponse(
             CategoryInfo category,
             String goal,
@@ -41,7 +41,8 @@ public final class RankingDtos {
             int page,
             int size,
             boolean hasNext,
-            List<Item> items) {}
+            List<Item> items,
+            int sortVersion) {}
 
     public record Group(CategoryInfo category, Coverage coverage, List<Item> items) {}
 

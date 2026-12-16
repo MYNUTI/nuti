@@ -40,7 +40,8 @@ import java.util.Map;
  *   <li>탭 순서: 그 칩에 보이는 제품(소속 + 같이 보이는 제품)이 많은 순, 같으면 시드 순서</li>
  *   <li>필터: 판매처 · 브랜드 · 영양성분 탭끼리 AND, 탭 안 값끼리 OR</li>
  *   <li>목표는 요청으로만 받는다(저장 · 기록하지 않음). 없으면 감량</li>
- *   <li>인기순은 {@link #POPULAR_REFRESH_MINUTES}분마다 다시 센다. 추천순은 사람마다 달라 캐시에 두지 않는다</li>
+ *   <li>정렬을 고르지 않으면 점수 높은 순(ListSort.RANKING_DEFAULT). 응답에 정렬 규칙 판(sortVersion)을 같이 준다</li>
+ *   <li>인기순은 {@link #POPULAR_REFRESH_MINUTES}분마다 다시 센다(쿠팡 판매 상태가 가격 새로 받기로 바뀐다). 추천순은 사람마다 달라 캐시에 두지 않는다</li>
  * </ul>
  */
 @Service
@@ -52,7 +53,7 @@ public class RankingService {
     /** 랭킹 첫 화면 — 대분류마다 1위를 보일 중분류 수. */
     public static final int LEADER_CHIPS = 3;
     public static final int TOP_BRANDS = 8;
-    /** 인기순은 조회 · 저장이 계속 바뀌므로 랭킹 데이터 버전과 별개로 이 주기마다 다시 센다. */
+    /** 인기순은 쿠팡 판매 상태가 계속 바뀌므로 랭킹 데이터 버전과 별개로 이 주기마다 다시 센다. */
     public static final long POPULAR_REFRESH_MINUTES = 10;
 
     private final KcalBandResolver kcalBandResolver;
@@ -102,7 +103,7 @@ public class RankingService {
         Category chip = openChip(code);
         GoalType goal = goal(goalParam);
         EerBand band = kcalBandResolver.resolve(actor);
-        ListSort sort = ListSort.from(sortParam);
+        ListSort sort = ListSort.from(sortParam, ListSort.RANKING_DEFAULT);
         Owner owner = ownerResolver.resolveOrNull(actor);
 
         int slot = EerBand.slot(goal, band);
@@ -113,7 +114,8 @@ public class RankingService {
         List<ProductCard> cards = cardService.cards(hits.ids(), goal, band, owner, sort);
         return new RankingResponse(info(chip), goal.name(), band.kcal(), sort.name(), sort.label(), coverage(chip),
                 hits.total(), page, size, (long) (page + 1) * size < hits.total(),
-                ranked(cards, page * size, sort, goal, () -> scoreRankBase(chip, filters, goal, band, cards)));
+                ranked(cards, page * size, sort, goal, () -> scoreRankBase(chip, filters, goal, band, cards)),
+                ListSort.RULE_VERSION);
     }
 
     // ── GET /rankings/overview ────────────────────────────────────────────────────
@@ -426,6 +428,7 @@ public class RankingService {
 
     /**
      * 순위 번호 — 지금 정렬을 따른다. 「점수 높은 순」이면 보이는 점수가 같은 제품은 같은 번호, 다음 번호는 건너뛴다(1, 1, 3 · 11-27).
+     * 추천순 · 인기순 등 다른 정렬은 차례대로(공동 순위 없음 · SRCH_007).
      * firstHigher: 이 쪽 첫 제품보다 점수가 높은 제품 수 (앞 쪽에서 이어지는 공동 순위용, 첫 쪽이면 0).
      */
     static List<Item> ranked(List<ProductCard> cards, int offset, ListSort sort, GoalType goal,
