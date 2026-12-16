@@ -1,6 +1,8 @@
 package com.example.nutriuniv.domain.product.dto;
 
 import java.util.List;
+import com.example.nutriuniv.domain.product.entity.ProductState;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * 바코드 조회 결과 분기 (v3 SCAN_010).
@@ -17,15 +19,15 @@ import java.util.List;
  * 내가 전에 고른 제품(여러 개 고르기 · 「맞아요」)이 있으면 다시 묻지 않고 RESULT · NO_SCORE 로 바로 연다. MULTIPLE 목록은 많이 고른 제품부터.
  */
 public record ScanResultResponse(
-        String outcome,
+        @Schema(allowableValues = {"RESULT", "MULTIPLE", "NO_SCORE", "CANDIDATE", "NAME_ONLY", "NOT_FOUND"}) String outcome,
         String barcode,
-        ProductResultResponse result,
-        List<Candidate> candidates,
-        KnownName knownName
+        @Schema(nullable = true) ProductResultResponse result,
+        @Schema(nullable = true) List<Candidate> candidates,
+        @Schema(nullable = true) KnownName knownName
 ) {
 
     /** 바코드에 등록된 제품명 · 회사 (CANDIDATE · NAME_ONLY). */
-    public record KnownName(String name, String company) {}
+    public record KnownName(String name, @Schema(nullable = true) String company) {}
 
-    public record Candidate(Long productId, String name, String brandLine, String imageUrl, String state, String stateLabel) {}
+    public record Candidate(Long productId, String name, @Schema(nullable = true) String brandLine, @Schema(nullable = true) String imageUrl, @Schema(implementation = ProductState.class) String state, String stateLabel) {}
 }

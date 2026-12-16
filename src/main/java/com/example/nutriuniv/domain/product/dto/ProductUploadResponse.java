@@ -4,6 +4,7 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /** POST /admin/products (제품 적재 CSV) 결과 — 건수는 제품(master_id) 단위. */
 @Getter
@@ -24,8 +25,8 @@ public class ProductUploadResponse {
     @Builder
     public static class FailItem {
         private int rowNumber;      // CSV 파일 줄 번호 (헤더가 1)
-        private String masterId;
+        @Schema(nullable = true) private String masterId;
         private String productName;
-        private String reason;
+        @Schema(nullable = true) private String reason;
     }
 }

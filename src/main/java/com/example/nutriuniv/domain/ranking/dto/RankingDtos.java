@@ -5,6 +5,11 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import com.example.nutriuniv.domain.goal.entity.GoalType;
+import com.example.nutriuniv.domain.product.enums.FilterChip;
+import com.example.nutriuniv.domain.product.enums.ListSort;
+import com.example.nutriuniv.domain.product.enums.Seller;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /** 랭킹 · 필터 응답 묶음 (v3 SRCH_006 · SRCH_007 · SRCH_008). */
 public final class RankingDtos {
@@ -19,13 +24,13 @@ public final class RankingDtos {
     /** GET /rankings/categories — 대분류 15개(늘 보임)와 순위가 열린 칩. */
     public record CategoriesResponse(
             List<Major> majors,
-            @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime updatedAt) {}
+            @Schema(nullable = true) @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime updatedAt) {}
 
     public record CategoryInfo(String code, String name, String majorCode, String majorName) {}
 
     /** 「000개 중 000개 점수 있음, 날짜 업데이트」. */
     public record Coverage(long total, long analyzed,
-                           @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime updatedAt) {}
+                           @Schema(nullable = true) @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime updatedAt) {}
 
     public record Item(int rank, ProductCard product) {}
 
@@ -35,9 +40,9 @@ public final class RankingDtos {
      */
     public record RankingResponse(
             CategoryInfo category,
-            String goal,
+            @Schema(implementation = GoalType.class) String goal,
             int kcalBand,
-            String sort,
+            @Schema(implementation = ListSort.class) String sort,
             String sortLabel,
             Coverage coverage,
             long total,
@@ -51,7 +56,7 @@ public final class RankingDtos {
     public record Group(CategoryInfo category, Coverage coverage, List<Item> items) {}
 
     /** GET /rankings/overview — 대분류 전체: 열린 칩마다 필터에 맞는 상위 3개(0개인 칩은 뺀다). */
-    public record OverviewResponse(String majorCode, String majorName, String goal, int kcalBand, List<Group> groups) {}
+    public record OverviewResponse(String majorCode, String majorName, @Schema(implementation = GoalType.class) String goal, int kcalBand, List<Group> groups) {}
 
     /** 랭킹 첫 화면 한 줄 — 그 중분류의 1위 제품(「샐러드 1위」). */
     public record Leader(CategoryInfo category, ProductCard product) {}
@@ -61,18 +66,18 @@ public final class RankingDtos {
 
     /** GET /rankings/leaders — 랭킹 첫 화면(종류를 고르지 않았을 때): 대분류 15 순서로 묶음, 1위가 하나도 없는 묶음은 뺀다. */
     public record LeadersResponse(
-            String goal,
+            @Schema(implementation = GoalType.class) String goal,
             int kcalBand,
-            @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime updatedAt,
+            @Schema(nullable = true) @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime updatedAt,
             List<LeaderGroup> groups) {}
 
-    public record NutrientChip(String code, String label, String rule, long count, boolean hidden) {}
+    public record NutrientChip(@Schema(implementation = FilterChip.class) String code, String label, String rule, long count, boolean hidden) {}
 
     public record BrandItem(String name, long count) {}
 
     public record Brands(List<BrandItem> top, long totalBrands) {}
 
-    public record SellerCount(String code, String label, long count, boolean available) {}
+    public record SellerCount(@Schema(implementation = Seller.class) String code, String label, long count, boolean available) {}
 
     /** GET /rankings/filters — 필터 시트: 지금 조합의 제품 수, 영양성분 칩(숨김 여부), 많이 만드는 브랜드 8, 판매처. */
     public record FilterSheetResponse(long count, List<NutrientChip> nutrients, Brands brands, List<SellerCount> sellers) {}
@@ -81,5 +86,5 @@ public final class RankingDtos {
     public record BrandListResponse(long total, List<BrandItem> items) {}
 
     public record AdminChip(String code, String name, String majorCode, boolean aggregate,
-                            long total, long analyzed, boolean open, String reason) {}
+                            long total, long analyzed, boolean open, @Schema(nullable = true) String reason) {}
 }

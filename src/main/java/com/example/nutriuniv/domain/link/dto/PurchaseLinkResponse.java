@@ -8,6 +8,8 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.time.LocalDateTime;
+import com.example.nutriuniv.domain.link.entity.PurchaseMatchType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * GET /products/{productId}/purchase-link 출력 · 결과 화면 purchase (DATA_006 · RSLT_009).
@@ -23,43 +25,43 @@ import java.time.LocalDateTime;
 @Builder
 public class PurchaseLinkResponse {
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true, allowableValues = {"COUPANG"}) @JsonInclude(JsonInclude.Include.NON_NULL)
     private String vendor;                  // COUPANG (링크가 있을 때)
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
     private String url;
 
-    private String matchType;               // EXACT | OTHER_SIZE | NAME_SEARCH | NONE
+    @Schema(implementation = PurchaseMatchType.class) private String matchType;               // EXACT | OTHER_SIZE | NAME_SEARCH | NONE
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true, allowableValues = {"ON_SALE", "UNKNOWN"}) @JsonInclude(JsonInclude.Include.NON_NULL)
     private String saleStatus;              // 링크가 있을 때 — ON_SALE | UNKNOWN(판매 상태 확인 못 함 · 가격 숨김 · 검색 결과로)
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
     private Integer price;
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
     private Integer per100Price;            // EXACT — 100g(mL)당 값. 쿠팡 상품명에 1개 용량 · 개수가 다 적혔을 때만
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true, allowableValues = {"g", "mL"}) @JsonInclude(JsonInclude.Include.NON_NULL)
     private String per100Unit;              // per100Price 의 단위 — g | mL (g 상품과 mL 상품은 견주지 않는다)
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
     private Integer bundleCount;            // OTHER_SIZE — 쿠팡 상품명에서 읽은 묶음 수
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
     private Integer unitPrice;              // 1개당 값 = 판매가 ÷ 개수 (EXACT · OTHER_SIZE, 개수가 적혔을 때만)
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime priceCheckedAt;   // price 나 unitPrice 가 있을 때 — 「○월 ○일 기준」
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
     private Boolean priceStale;             // priceCheckedAt 이 있을 때 — 조회한 지 24시간이 지났으면 true
 
     @JsonProperty("isAd")
     @Getter(AccessLevel.NONE)          // Lombok isAd() 가 「ad」 로 한 번 더 나가지 않게
     private boolean isAd;
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
     private String adNotice;                // 구매 버튼 옆 고지 문구 (링크가 있을 때)
 }

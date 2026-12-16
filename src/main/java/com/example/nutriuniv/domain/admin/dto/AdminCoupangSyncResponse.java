@@ -6,17 +6,18 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.time.LocalDateTime;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @Getter
 @Builder
 public class AdminCoupangSyncResponse {
-    private String linkStatus;
-    private String matchType;       // 운영자 지정값(확인 결과) — 비어 있으면 상품명으로 자동 판정
-    private String affiliateUrl;
-    private Integer price;
+    @Schema(allowableValues = {"LINKED", "UNLINKED", "FAILED", "REVIEW"}) private String linkStatus;
+    @Schema(nullable = true) private String matchType;       // 운영자 지정값(확인 결과) — 비어 있으면 상품명으로 자동 판정
+    @Schema(nullable = true) private String affiliateUrl;
+    @Schema(nullable = true) private Integer price;
     private int missedRefreshes;
 
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
+    @Schema(nullable = true) @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime lastSyncedAt;
 
     public static AdminCoupangSyncResponse from(CoupangLink link) {

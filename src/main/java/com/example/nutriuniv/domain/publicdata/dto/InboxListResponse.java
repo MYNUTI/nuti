@@ -5,6 +5,8 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import com.example.nutriuniv.domain.publicdata.entity.ProductSyncInboxFile;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * GET /admin/product-sync/inbox — 수신함 폴더(/data/csv)의 파일과 파일별 처리 상태.
@@ -31,24 +33,24 @@ public record InboxListResponse(
             @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime modifiedAt,
             FileStatus status,
             int attemptCount,                 // 처리한 횟수
-            String triggeredBy,               // 마지막 처리: SCHEDULE · MANUAL
-            @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime startedAt,
-            @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime finishedAt,
-            String failReason,
-            Result result                     // 마지막 처리의 건수 (처리 전이면 null)
+            @Schema(nullable = true, implementation = ProductSyncInboxFile.Trigger.class) String triggeredBy,               // 마지막 처리: SCHEDULE · MANUAL
+            @Schema(nullable = true) @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime startedAt,
+            @Schema(nullable = true) @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime finishedAt,
+            @Schema(nullable = true) String failReason,
+            @Schema(nullable = true) Result result                     // 마지막 처리의 건수 (처리 전이면 null)
     ) {}
 
     public record Result(
-            Integer stagedCount,
-            Integer hashMismatchCount,
-            Integer createdCount,
-            Integer updatedCount,
-            Integer unchangedCount,
-            Integer protectedCount,
-            Integer reactivatedCount,
-            Integer deactivatedCount,
-            Integer disappearedCount,
-            Boolean deactivationSkipped,
-            Integer failCount
+            @Schema(nullable = true) Integer stagedCount,
+            @Schema(nullable = true) Integer hashMismatchCount,
+            @Schema(nullable = true) Integer createdCount,
+            @Schema(nullable = true) Integer updatedCount,
+            @Schema(nullable = true) Integer unchangedCount,
+            @Schema(nullable = true) Integer protectedCount,
+            @Schema(nullable = true) Integer reactivatedCount,
+            @Schema(nullable = true) Integer deactivatedCount,
+            @Schema(nullable = true) Integer disappearedCount,
+            @Schema(nullable = true) Boolean deactivationSkipped,
+            @Schema(nullable = true) Integer failCount
     ) {}
 }

@@ -7,6 +7,9 @@ import lombok.Getter;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import com.example.nutriuniv.domain.report.entity.ReportStatus;
+import com.example.nutriuniv.domain.report.entity.ReportType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /** GET /admin/reports 출력 (v3) — 최근 접수순. 연락처는 내보내지 않는다. */
 @Getter
@@ -24,26 +27,26 @@ public class AdminReportPageResponse {
         private Long reportId;
         private Long productId;
 
-        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
         private String productName;
 
-        private String reportType;          // WRONG_PRODUCT | NAME_OR_IMAGE | NUTRITION | OTHER
+        @Schema(implementation = ReportType.class) private String reportType;          // WRONG_PRODUCT | NAME_OR_IMAGE | NUTRITION | OTHER
         private String reportTypeLabel;
         private String content;
 
-        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
         private String barcode;             // 어떤 바코드로 본 제품에서 제보했는지
 
-        private String status;              // RECEIVED | DONE | REJECTED
+        @Schema(implementation = ReportStatus.class) private String status;              // RECEIVED | DONE | REJECTED
         private String statusLabel;         // 확인 중 · 반영했어요 · 반영하지 않음
 
-        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
         private String adminMemo;
 
         @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
         private LocalDateTime createdAt;
 
-        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
         @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
         private LocalDateTime handledAt;
     }

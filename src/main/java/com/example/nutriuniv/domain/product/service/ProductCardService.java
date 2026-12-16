@@ -157,7 +157,7 @@ public class ProductCardService {
                 goals, tags.stream().map(ProductCard.Tag::text).toList(), tags, sortValue(r, sort), null, saved);
     }
 
-    /** 영양소 정렬일 때 카드 태그 — 「단백질 21g · 100g당」. */
+    /** 영양소 정렬일 때 카드 태그 — 「100g당 단백질 21g」(음료는 「100mL당 …」 · SRCH_007). */
     private static ProductCard.SortValue sortValue(Row r, ListSort sort) {
         if (sort == null || !sort.byNutrient()) return null;
         NutrientEvaluator.Fact f = sort.nutrient();
@@ -165,7 +165,7 @@ public class ProductCardService {
         if (v == null) return null;
         String basis = r.basis();
         return new ProductCard.SortValue(f.name(), v, f.unit(), basis,
-                f.label() + " " + plain(v) + f.unit() + " · " + basis + "당");
+                basis + "당 " + f.label() + " " + plain(v) + f.unit());
     }
 
     static String plain(BigDecimal v) {

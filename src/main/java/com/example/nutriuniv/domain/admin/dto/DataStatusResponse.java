@@ -7,6 +7,7 @@ import lombok.Getter;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /** GET /admin/dashboard/data-status 출력 (기능명세서 10.5). 등급 분포는 재산출 필요 신호, 분류별 비율은 랭킹 게이트 통과 여부와 함께. */
 @Getter
@@ -22,7 +23,7 @@ public class DataStatusResponse {
 
     private List<CategoryRatio> categoryAnalyzedRatios;
 
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
+    @Schema(nullable = true) @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime lastLoadedAt;
 
     private long pendingRequestCount;                       // 분석 요청 ANALYZING + REVIEWING

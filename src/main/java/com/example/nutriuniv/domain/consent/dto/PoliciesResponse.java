@@ -7,16 +7,17 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.time.LocalDate;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /** GET /meta/policies 출력 — bootstrap 의 currentPolicyVersion 과 비교해 행동 시점에 재동의를 유도한다. 정책 행이 없으면 null. */
 @Getter
 @Builder
 public class PoliciesResponse {
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
     private Item privacy;
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
     private Item terms;
 
     @Getter

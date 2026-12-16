@@ -1,6 +1,7 @@
 package com.example.nutriuniv.domain.publicdata.dto;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /** POST /admin/product-sync/apply 결과 — 건수는 제품(master_id) 단위. */
 public record SyncApplyResponse(
@@ -19,5 +20,5 @@ public record SyncApplyResponse(
         int failCount,
         List<FailItem> failItems     // 최대 100개
 ) {
-    public record FailItem(String masterId, String reason) {}
+    public record FailItem(String masterId, @Schema(nullable = true) String reason) {}
 }

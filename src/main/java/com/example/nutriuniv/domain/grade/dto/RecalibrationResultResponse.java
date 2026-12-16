@@ -6,6 +6,8 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.time.LocalDateTime;
+import com.example.nutriuniv.domain.grade.entity.RecalibrationStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /** POST /admin/grade-recalibrations 출력 — 새 버전이 적용됐음을 알린다. */
 @Getter
@@ -14,7 +16,7 @@ public class RecalibrationResultResponse {
 
     private Long recalibrationId;
     private String version;
-    private String status;          // APPLIED
+    @Schema(implementation = RecalibrationStatus.class) private String status;          // APPLIED
     private Integer targetCount;
 
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
