@@ -15,6 +15,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *   <li>category: 검색어가 중분류 이름과 같으면 「○○ 순위로 보기」</li>
  *   <li>total: pinned 포함 「검색 결과 n개」</li>
  *   <li>0건이면 didYouMean · sameCategoryTop(추정 종류의 점수 상위, 없으면 빈 배열)</li>
+ *   <li>sortVersion: 이 목록을 정한 정렬 규칙 판 — search_use · search_result_tap 이벤트에 그대로 싣는다(LOG_002)</li>
+ *   <li>snapshotId: 이 목록을 정한 새벽 계산 판(없으면 null) — 다음 페이지를 받을 때 sortVersion 과 함께 그대로 다시 보낸다</li>
  * </ul>
  */
 public record SearchResponse(
@@ -32,7 +34,9 @@ public record SearchResponse(
         List<ProductCard> items,
         @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL) String didYouMean,
         List<ProductCard> sameCategoryTop,
-        boolean analysisRequestAvailable
+        boolean analysisRequestAvailable,
+        int sortVersion,
+        Long snapshotId
 ) {
 
     public record CategoryLink(String code, String name) {}

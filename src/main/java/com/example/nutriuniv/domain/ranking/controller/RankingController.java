@@ -49,7 +49,9 @@ public class RankingController {
     @Operation(summary = "칩 순위 (SRCH_007)",
             description = "분석 완료 · 생산 중 제품의 순위. 정렬은 sort 파라미터 설명을 보세요. " +
                     "rank: SCORE 면 같은 점수는 같은 순위(1, 1, 3), 다른 정렬은 1부터 차례 번호. " +
-                    "coverage = 「000개 중 000개 점수 있음」. 열리지 않은 칩 404 RANKING_NOT_OPEN. goal 은 저장하지 않습니다." + FILTER_DOC)
+                    "coverage = 「000개 중 000개 점수 있음」. 열리지 않은 칩 404 RANKING_NOT_OPEN. goal 은 저장하지 않습니다. " +
+                    "추천순 첫 12칸은 한 브랜드가 3칸을 넘지 않게 나눕니다. " +
+                    "다음 페이지는 첫 페이지 응답의 snapshotId · sortVersion 을 snapshot · sortVersion 으로 다시 보내세요." + FILTER_DOC)
     @GetMapping("/rankings")
     public ResponseEntity<CommonResponse<RankingResponse>> ranking(
             Actor actor,
@@ -61,9 +63,11 @@ public class RankingController {
             @RequestParam(required = false) List<String> sellers,
             HttpServletRequest http,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @Parameter(description = ListSort.SNAPSHOT_DOC) @RequestParam(required = false) Long snapshot,
+            @Parameter(description = ListSort.SORT_VERSION_DOC) @RequestParam(required = false) Integer sortVersion) {
         return ResponseEntity.ok(CommonResponse.success(rankingService.ranking(category, goal, sort,
-                RankingService.filters(unsplit(http, "brands"), nutrients, sellers), page, size, actor)));
+                RankingService.filters(unsplit(http, "brands"), nutrients, sellers), page, size, snapshot, sortVersion, actor)));
     }
 
     @Operation(summary = "랭킹 첫 화면 (종류를 고르지 않았을 때)",
