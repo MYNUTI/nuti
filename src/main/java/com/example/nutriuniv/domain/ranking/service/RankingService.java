@@ -19,6 +19,8 @@ import com.example.nutriuniv.domain.product.repository.ProductListQuery.Filters;
 import com.example.nutriuniv.domain.product.repository.ProductListQuery.Scope;
 import com.example.nutriuniv.domain.product.service.ProductCardService;
 import com.example.nutriuniv.domain.ranking.dto.RankingDtos.*;
+import com.example.nutriuniv.domain.sort.SortContext;
+import com.example.nutriuniv.domain.sort.SortContextResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,7 +42,8 @@ import java.util.Map;
  *   <li>탭 순서: 그 칩에 보이는 제품(소속 + 같이 보이는 제품)이 많은 순, 같으면 시드 순서</li>
  *   <li>필터: 판매처 · 브랜드 · 영양성분 탭끼리 AND, 탭 안 값끼리 OR</li>
  *   <li>목표는 요청으로만 받는다(저장 · 기록하지 않음). 없으면 감량</li>
- *   <li>인기순은 {@link #POPULAR_REFRESH_MINUTES}분마다 다시 센다. 추천순은 사람마다 달라 캐시에 두지 않는다</li>
+ *   <li>정렬을 고르지 않으면 점수 높은 순(ListSort.RANKING_DEFAULT). 응답에 정렬 규칙 판(sortVersion) · 새벽 계산 판(snapshotId)을 같이 준다</li>
+ *   <li>인기순은 바꾸는 날 전에는 {@link #POPULAR_REFRESH_MINUTES}분마다, 바꾸는 날부터는 새벽 계산 판이 바뀔 때 다시 센다. 추천순은 사람마다 달라 캐시에 두지 않는다</li>
  * </ul>
  */
 @Service
@@ -52,7 +55,7 @@ public class RankingService {
     /** 랭킹 첫 화면 — 대분류마다 1위를 보일 중분류 수. */
     public static final int LEADER_CHIPS = 3;
     public static final int TOP_BRANDS = 8;
-    /** 인기순은 조회 · 저장이 계속 바뀌므로 랭킹 데이터 버전과 별개로 이 주기마다 다시 센다. */
+    /** 인기순(바꾸는 날 전)은 쿠팡 판매 상태가 바뀌므로 랭킹 데이터 버전과 별개로 이 주기마다 다시 센다. */
     public static final long POPULAR_REFRESH_MINUTES = 10;
 
     private final KcalBandResolver kcalBandResolver;
@@ -61,6 +64,7 @@ public class RankingService {
     private final ProductListQuery listQuery;
     private final ProductCardService cardService;
     private final OwnerResolver ownerResolver;
+    private final SortContextResolver sortContextResolver;
 
     /** 목록 · 대분류 전체 · 필터 시트 결과(id · 개수) — 칩 통계가 다시 세질 때까지 든다. */
     private final RankingCache cache = new RankingCache();
@@ -96,24 +100,33 @@ public class RankingService {
     @Transactional(readOnly = true)
     public RankingResponse ranking(String code, String goalParam, String sortParam, Filters filters,
                                    int page, int size, Actor actor) {
+        return ranking(code, goalParam, sortParam, filters, page, size, null, null, actor);
+    }
+
+    /** snapshot · sortVersion: 다음 페이지를 받을 때 첫 페이지 응답 값 — 같은 새벽 계산 판 · 같은 규칙으로 이어 정한다. */
+    @Transactional(readOnly = true)
+    public RankingResponse ranking(String code, String goalParam, String sortParam, Filters filters,
+                                   int page, int size, Long snapshot, Integer sortVersion, Actor actor) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new CustomException(ErrorCode.INVALID_QUERY_PARAM, "page는 0 이상, size는 1~" + MAX_PAGE_SIZE + "이어야 합니다.");
         }
         Category chip = openChip(code);
         GoalType goal = goal(goalParam);
         EerBand band = kcalBandResolver.resolve(actor);
-        ListSort sort = ListSort.from(sortParam);
+        ListSort sort = ListSort.from(sortParam, ListSort.RANKING_DEFAULT);
         Owner owner = ownerResolver.resolveOrNull(actor);
+        SortContext ctx = sortContextResolver.resolve(actor, page, snapshot, sortVersion);
 
         int slot = EerBand.slot(goal, band);
         ProductListQuery.Page hits = sort.personal()
-                ? listQuery.page(Scope.chip(chip.getId()), true, filters, goal, slot, sort, owner, null, size, page * size)
-                : cache.get(List.of("ranking", chip.getId(), goal, slot, sort, filters, page, size, freshness(sort)), chipStats.version(),
-                () -> listQuery.page(Scope.chip(chip.getId()), true, filters, goal, slot, sort, null, size, page * size));
+                ? listQuery.page(Scope.chip(chip.getId()), true, filters, goal, slot, sort, ctx, null, size, page * size)
+                : cache.get(List.of("ranking", chip.getId(), goal, slot, sort, filters, page, size, freshness(sort, ctx)), chipStats.version(),
+                () -> listQuery.page(Scope.chip(chip.getId()), true, filters, goal, slot, sort, ctx, null, size, page * size));
         List<ProductCard> cards = cardService.cards(hits.ids(), goal, band, owner, sort);
         return new RankingResponse(info(chip), goal.name(), band.kcal(), sort.name(), sort.label(), coverage(chip),
                 hits.total(), page, size, (long) (page + 1) * size < hits.total(),
-                ranked(cards, page * size, sort, goal, () -> scoreRankBase(chip, filters, goal, band, cards)));
+                ranked(cards, page * size, sort, goal, () -> scoreRankBase(chip, filters, goal, band, cards)),
+                ctx.ruleVersion(), ctx.snapshotIdOrNull());
     }
 
     // ── GET /rankings/overview ────────────────────────────────────────────────────
@@ -432,6 +445,7 @@ public class RankingService {
 
     /**
      * 순위 번호 — 지금 정렬을 따른다. 「점수 높은 순」이면 보이는 점수가 같은 제품은 같은 번호, 다음 번호는 건너뛴다(1, 1, 3 · 11-27).
+     * 추천순 · 인기순 등 다른 정렬은 차례대로(공동 순위 없음 · SRCH_007).
      * firstHigher: 이 쪽 첫 제품보다 점수가 높은 제품 수 (앞 쪽에서 이어지는 공동 순위용, 첫 쪽이면 0).
      */
     static List<Item> ranked(List<ProductCard> cards, int offset, ListSort sort, GoalType goal,
@@ -475,8 +489,13 @@ public class RankingService {
         return raw == null || raw.isBlank() ? GoalType.DEFAULT : GoalType.from(raw);
     }
 
-    /** 캐시 키에 넣는 값 — 인기순이면 지금 {@link #POPULAR_REFRESH_MINUTES}분 구간 번호, 그 밖은 0. */
-    static long freshness(ListSort sort) {
-        return sort == ListSort.POPULAR ? System.currentTimeMillis() / (POPULAR_REFRESH_MINUTES * 60_000) : 0L;
+    /**
+     * 캐시 키에 넣는 값. 인기순: 바꾸는 날 전이면 지금 {@link #POPULAR_REFRESH_MINUTES}분 구간 번호(쿠팡 판매 상태가 바뀐다),
+     * 바꾸는 날부터는 새벽 계산 판 번호(판이 바뀔 때만 순서가 바뀐다). 그 밖은 0.
+     */
+    static String freshness(ListSort sort, SortContext ctx) {
+        if (sort != ListSort.POPULAR) return "0";
+        if (ctx.popularSwitched()) return "s" + ctx.snapshotId();
+        return "t" + System.currentTimeMillis() / (POPULAR_REFRESH_MINUTES * 60_000);
     }
 }
