@@ -300,6 +300,14 @@ public final class NutrientEvaluator {
      * @param fat100 지방(100g · mL당) — 저지방 판정. 없으면 저지방을 보지 않는다
      */
     public static List<Tag> tags(GoalType goal, Map<Nutrient, BigDecimal> v, BigDecimal fat100, boolean perMl) {
+        return tags(goal, v, fat100, perMl, DailyReference.STANDARD);
+    }
+
+    /**
+     * 목록 카드 태그 — 아쉬운 점 태그만 ref 기준(내 몸에 맞춘 사람은 내 하루 기준 · CORE_004 11-30).
+     * 좋은 점 태그는 식약처 강조표시 기준이라 ref 와 상관없다. 1일 기준치로 다시 고르는 규칙은 결과 화면에만 쓴다.
+     */
+    public static List<Tag> tags(GoalType goal, Map<Nutrient, BigDecimal> v, BigDecimal fat100, boolean perMl, DailyReference ref) {
         boolean muscle = goal == GoalType.MUSCLE_GAIN;
         BigDecimal kcal = v.get(Nutrient.CALORIES);
         BigDecimal sugar = v.get(Nutrient.SUGAR);
@@ -331,8 +339,8 @@ public final class NutrientEvaluator {
         Nutrient worst = null;
         for (Nutrient n : Nutrient.values()) {
             BigDecimal val = v.get(n);
-            if (val == null || !badCandidate(goal, n) || val.compareTo(badLine(n, perMl)) < 0) continue;
-            if (worst == null || dvRatio(n, val) > dvRatio(worst, v.get(worst))) worst = n;
+            if (val == null || !badCandidate(goal, n) || val.compareTo(badLine(n, perMl, ref)) < 0) continue;
+            if (worst == null || dvRatio(n, val, ref) > dvRatio(worst, v.get(worst), ref)) worst = n;
         }
 
         List<Tag> out = new ArrayList<>(3);
