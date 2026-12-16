@@ -11,12 +11,15 @@ import com.example.nutriuniv.domain.grade.calc.NutrientEvaluator.Fact;
  *   <li>영양소 정렬은 100g(음료 100mL)당 값. 그 값이 없거나 등급이 없으면 맨 뒤, 값이 같으면 점수 → 이름순</li>
  *   <li>추천순 · 인기순(바꾸는 날부터)의 묶음: ① 이름 전체 일치 한 칸(검색 pinned · 여기 밖) ② 점수 있고 판매 중
  *       ③ 단종 · 생산 중단(2-4 검색에만 — 랭킹은 처음부터 뺀다) ④ 등급 없음 · 점수 제외 — 이름순, 제품 번호 순</li>
- *   <li>추천순: 추천 값 = 목표 점수 × {@link #W_GOAL} + 내 기록 × {@link #W_MINE} + 인기 × {@link #W_POP} (셋 다 0~1).
- *       내 기록 · 인기는 새벽 계산(2단계)이 생기기 전까지 0 — 명세 「못 구한 값은 0으로 두고 나머지로 정한다」.
+ *   <li>추천순: 추천 값 = 목표 점수/100 × {@link #W_GOAL} + 내 기록 × {@link #W_MINE} + 인기 × {@link #W_POP} (셋 다 0~1).
+ *       내 기록 = 합 ÷ (합 + {@link #MINE_K}), 인기 = 행동 합 ÷ (행동 합 + {@link #POP_K}) — 가장 큰 값으로 나누지 않는다.
  *       같으면 점수 → 이름 → 제품 번호</li>
  *   <li>인기순(바꾸는 날 전 · 11-04 임시 규칙): 쿠팡에서 지금 살 수 있는 제품 먼저 → 점수 → 이름 → 제품 번호. 등급 없음은 맨 뒤</li>
+ *   <li>인기순(바꾸는 날부터): 묶음 ②, ③ 안에서 인기 행동 합 높은 순 → 점수 → 이름 → 제품 번호. 쿠팡 판매 여부는 쓰지 않는다.
+ *       바꾸는 날 = 제품 번호를 실은 첫 행동 이벤트가 들어온 날 + 28일 — 서버가 스스로 찾는다(SortSnapshotService)</li>
  * </ul>
- * 목록 응답은 {@link #RULE_VERSION}을 sortVersion 으로 같이 준다 — 비중 · 식 · 규칙을 바꿀 때와 인기순 바꾸는 날에 1씩 올린다.
+ * 별칭: sm(내 기록 합 s · ProductListQuery 가 붙임) · sp(sort_popularity) — 계산 판이 없으면 붙어도 행이 없어 0.
+ * 목록 응답은 {@link #ruleVersion(boolean)}을 sortVersion 으로 같이 준다 — 비중 · 식 · 규칙을 바꿀 때와 인기순 바꾸는 날에 오른다.
  */
 public enum ListSort {
     SCORE(null, null, "점수 높은 순"),
@@ -26,13 +29,18 @@ public enum ListSort {
     PROTEIN_HIGH(Fact.PROTEIN, "DESC", "단백질 많은 순"),
     SUGAR_LOW(Fact.SUGAR, "ASC", "당류 적은 순");
 
-    /** 정렬 규칙 판 (sort_version) — 정렬 종류와 상관없이 정수 하나. 12-07 명세 = 1. */
+    /** 정렬 규칙 판 (sort_version) — 정렬 종류와 상관없이 정수 하나. 12-07 명세 = 1, 인기순 바꾸는 날부터 2. */
     public static final int RULE_VERSION = 1;
+    public static final int RULE_VERSION_POPULAR_SWITCHED = 2;
 
     /** 추천 값 비중 (12-07 「목표 점수 40, 내기록40」 · 인기 20). */
     public static final double W_GOAL = 0.4;
     public static final double W_MINE = 0.4;
     public static final double W_POP = 0.2;
+    /** 내 기록 = 합 ÷ (합 + 5) — 잠정값. */
+    public static final double MINE_K = 5.0;
+    /** 인기 = 행동 합 ÷ (행동 합 + 30) — 잠정값. */
+    public static final double POP_K = 30.0;
 
     /** 2-4 검색 기본 정렬 · 2-2 랭킹 기본 정렬. */
     public static final ListSort SEARCH_DEFAULT = RECOMMENDED;
@@ -40,27 +48,33 @@ public enum ListSort {
 
     /** Swagger sort 파라미터 설명 — 검색 · 랭킹이 같이 쓴다(프론트용). */
     public static final String API_DOC = "정렬. 생략하면 검색(/search)은 RECOMMENDED, 랭킹(/rankings)은 SCORE. "
-            + "응답의 sort · sortLabel 에 적용된 정렬과 화면 이름(예: 「인기순」), sortVersion 에 정렬 규칙 판(지금 1)이 옵니다. "
+            + "응답의 sort · sortLabel 에 적용된 정렬과 화면 이름(예: 「인기순」), sortVersion 에 정렬 규칙 판이 옵니다. "
             + "search_use · search_result_tap 이벤트에 sortVersion 을 그대로 실어 주세요.\n\n"
             + "- **SCORE** 점수 높은 순 (같으면 이름순)\n"
-            + "- **RECOMMENDED** 추천순 — 목표 점수 · 내 기록 · 인기로 매긴 추천 값 순. "
-            + "판매 중 → 단종 · 생산 중단(검색만) → 점수 없음 묶음 순서가 먼저\n"
-            + "- **POPULAR** 인기순 — 지금은 쿠팡에서 살 수 있는 제품 먼저, 그 안에서 점수 높은 순\n"
+            + "- **RECOMMENDED** 추천순 — 목표 점수 · 내 기록(최근 30일 행동, 하루 한 번 새벽 계산) · 인기로 매긴 추천 값 순. "
+            + "판매 중 → 단종 · 생산 중단(검색만) → 점수 없음 묶음 순서가 먼저. 로그인 안 해도 X-Anonymous-Id 헤더가 있으면 내 기록을 씀\n"
+            + "- **POPULAR** 인기순 — 바꾸는 날 전에는 쿠팡에서 살 수 있는 제품 먼저 · 점수 높은 순. "
+            + "바꾸는 날(행동 기록이 쌓이기 시작한 날 + 28일)부터는 최근 30일 인기 행동 합 순, 판매 중 → 단종 · 생산 중단(검색만) → 점수 없음 묶음 순서가 먼저\n"
             + "- **CALORIES_LOW** 칼로리 낮은 순 · **PROTEIN_HIGH** 단백질 많은 순 · **SUGAR_LOW** 당류 적은 순 — "
             + "100g(음료 100mL)당 값 기준. 카드 sortValue.text 에 「단백질 21g · 100g당」처럼 옴(이 세 정렬에서만)\n\n"
             + "점수 없는 제품과 정렬할 값이 없는 제품은 늘 맨 뒤. 이 밖의 값은 400 INVALID_QUERY_PARAM.";
 
-    /** 추천순 묶음 — 0 판매 중 점수 있음 · 1 단종 · 생산 중단 · 2 점수 없음. */
+    /** 추천순 · 인기순(바꾸는 날부터) 묶음 — 0 판매 중 점수 있음 · 1 단종 · 생산 중단 · 2 점수 없음. */
     static final String GROUP = "(CASE WHEN p.is_discontinued THEN 1 WHEN pg.score IS NULL THEN 2 ELSE 0 END)";
 
-    /**
-     * 추천 값. 목표 점수(0~100)를 100으로 나눠 0~1.
-     * 2단계: + W_MINE × 내 기록 + W_POP × 인기 (새벽 계산 표를 붙인 뒤).
-     */
-    static final String REC_VALUE = "(" + W_GOAL + " * pg.score / 100.0)";
+    /** 인기 행동 합 (계산 판이 없거나 3명 미만이면 0). */
+    static final String POP_SUM = "COALESCE(sp.action_sum, 0)";
+
+    /** 추천 값. 점수가 없으면 NULL — 묶음 ③ · ④ 안에서는 이름순. */
+    static final String REC_VALUE = "(" + W_GOAL + " * pg.score / 100.0"
+            + " + " + W_MINE + " * COALESCE(sm.s / (sm.s + " + MINE_K + "), 0)"
+            + " + " + W_POP + " * " + POP_SUM + " / (" + POP_SUM + " + " + POP_K + "))";
 
     /** 인기순(바꾸는 날 전) — 쿠팡에서 지금 살 수 있으면 0. 연결 없음 · 판매 상태 확인 못 함은 1. 별칭 cl = coupang_links. */
     static final String COUPANG_FIRST = "(CASE WHEN " + Seller.COUPANG_ON_SALE + " THEN 0 ELSE 1 END)";
+
+    /** 인기순(바꾸는 날부터) 묶음 안 순서 값 — 묶음 ④(점수 없음)는 인기를 보지 않고 이름순. */
+    static final String POP_ORDER = "(CASE WHEN pg.score IS NULL AND NOT p.is_discontinued THEN 0 ELSE " + POP_SUM + " END)";
 
     private final Fact nutrient;
     private final String direction;
@@ -78,15 +92,31 @@ public enum ListSort {
     /** 영양소 정렬인가 — 카드 태그 한 줄을 그 값으로 바꾼다. */
     public boolean byNutrient() { return nutrient != null; }
 
-    /** 사람마다 순서가 다른가 — 캐시에 두지 않는다. 추천순은 2단계에서 내 기록이 붙는다. */
+    /** 사람마다 순서가 다른가 — 캐시에 두지 않는다. */
     public boolean personal() { return this == RECOMMENDED; }
 
-    /** ORDER BY 절. 별칭: p(products) · pn(product_nutrients) · pg(product_grades) · cl(coupang_links). */
+    /** 새벽 계산 인기(sp)를 붙여야 하나. */
+    public boolean usesPopularity(boolean popularSwitched) {
+        return this == RECOMMENDED || (this == POPULAR && popularSwitched);
+    }
+
+    public static int ruleVersion(boolean popularSwitched) {
+        return popularSwitched ? RULE_VERSION_POPULAR_SWITCHED : RULE_VERSION;
+    }
+
+    /** ORDER BY 절 (인기순 바꾸는 날 전). */
     public String orderBy() {
+        return orderBy(false);
+    }
+
+    /** ORDER BY 절. 별칭: p(products) · pn(product_nutrients) · pg(product_grades) · cl(coupang_links) · sm · sp. */
+    public String orderBy(boolean popularSwitched) {
         String tail = "pg.score DESC, p.name, p.id";
         return switch (this) {
             case SCORE -> "(pg.score IS NULL), " + tail;
-            case POPULAR -> "(pg.score IS NULL), " + COUPANG_FIRST + ", " + tail;
+            case POPULAR -> popularSwitched
+                    ? GROUP + ", " + POP_ORDER + " DESC, pg.score DESC NULLS LAST, p.name, p.id"
+                    : "(pg.score IS NULL), " + COUPANG_FIRST + ", " + tail;
             case RECOMMENDED -> GROUP + ", " + REC_VALUE + " DESC NULLS LAST, pg.score DESC NULLS LAST, p.name, p.id";
             default -> {
                 String col = "pn." + column(nutrient);

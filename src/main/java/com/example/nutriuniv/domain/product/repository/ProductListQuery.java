@@ -1,14 +1,17 @@
 package com.example.nutriuniv.domain.product.repository;
 
-import com.example.nutriuniv.common.security.Owner;
 import com.example.nutriuniv.domain.goal.entity.GoalType;
 import com.example.nutriuniv.domain.product.enums.FilterChip;
 import com.example.nutriuniv.domain.product.enums.ListSort;
 import com.example.nutriuniv.domain.product.enums.Seller;
+import com.example.nutriuniv.domain.sort.SortAction;
+import com.example.nutriuniv.domain.sort.SortContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Date;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -116,16 +119,16 @@ public class ProductListQuery {
 
     public Page page(Scope scope, boolean rankable, Filters f, GoalType goal, int slot, ListSort sort,
                      Long excludeId, int limit, int offset) {
-        return page(scope, rankable, f, goal, slot, sort, null, excludeId, limit, offset);
+        return page(scope, rankable, f, goal, slot, sort, SortContext.NONE, excludeId, limit, offset);
     }
 
     /**
-     * owner: 추천순에서 볼 사람(계정 또는 기기). 1단계에서는 쓰지 않는다 — 내 기록은 새벽 계산(2단계)이 생기면 붙는다.
-     * 그 전까지 추천순은 내 기록 · 인기를 0으로 두고 목표 점수로만 정한다(명세 「못 구한 값은 0」).
+     * ctx: 새벽 계산 판 · 인기순이 바뀌었나 · 내 기록을 찾을 계정과 기기 (SortContextResolver).
+     * 판이 없거나 기록이 없으면 내 기록 · 인기는 0 — 추천순은 목표 점수로만 정한다(명세 「못 구한 값은 0」).
      */
-    public Page page(Scope scope, boolean rankable, Filters f, GoalType goal, int slot, ListSort sort, Owner owner,
+    public Page page(Scope scope, boolean rankable, Filters f, GoalType goal, int slot, ListSort sort, SortContext ctx,
                      Long excludeId, int limit, int offset) {
-        List<Long> ids = ids(scope, rankable, f, goal, slot, sort, owner, excludeId, limit, offset);
+        List<Long> ids = ids(scope, rankable, f, goal, slot, sort, ctx == null ? SortContext.NONE : ctx, excludeId, limit, offset);
         long total = (offset == 0 && ids.size() < limit) ? ids.size() : count(scope, rankable, f, excludeId);
         return new Page(ids, total);
     }
@@ -146,7 +149,7 @@ public class ProductListQuery {
 
     /** 순위 대상 상위 limit 개 id 만 — 전체 수를 세지 않는다(랭킹 첫 화면의 칩별 1위). */
     public List<Long> top(Scope scope, Filters f, GoalType goal, int slot, int limit) {
-        return ids(scope, true, f, goal, slot, ListSort.SCORE, null, null, limit, 0);
+        return ids(scope, true, f, goal, slot, ListSort.SCORE, SortContext.NONE, null, limit, 0);
     }
 
     /**
@@ -263,19 +266,64 @@ public class ProductListQuery {
         return a;
     }
 
-    private List<Long> ids(Scope scope, boolean rankable, Filters f, GoalType goal, int slot, ListSort sort, Owner owner,
+    private List<Long> ids(Scope scope, boolean rankable, Filters f, GoalType goal, int slot, ListSort sort, SortContext ctx,
                            Long excludeId, int limit, int offset) {
         List<Object> args = new ArrayList<>(List.of(goal.name(), slot));
-        String joins = " LEFT JOIN product_grades pg ON pg.product_id = p.id AND pg.goal = ? AND pg.eer_band = ?";
-        // 2단계: 추천순이면 여기서 새벽 계산 표(내 기록 · 인기)를 LEFT JOIN 하고 ListSort.REC_VALUE 에 더한다
+        StringBuilder joins = new StringBuilder(
+                " LEFT JOIN product_grades pg ON pg.product_id = p.id AND pg.goal = ? AND pg.eer_band = ?");
+        if (sort.usesPopularity(ctx.popularSwitched())) {
+            joins.append(" LEFT JOIN sort_popularity sp ON sp.snapshot_id = ? AND sp.product_id = p.id");
+            args.add(ctx.snapshotId());
+        }
+        if (sort == ListSort.RECOMMENDED) {
+            joins.append(mineJoin(ctx, args));
+        }
         String where = where(scope, rankable, f, excludeId, args);
         args.add(limit);
         args.add(offset);
         String sql = "SELECT p.id" + FROM + joins
                 + " WHERE " + where
-                + " ORDER BY " + sort.orderBy()
+                + " ORDER BY " + sort.orderBy(ctx.popularSwitched())
                 + " LIMIT ? OFFSET ?";
         return jdbcTemplate.query(sql, (rs, i) -> rs.getLong(1), args.toArray());
+    }
+
+    // ── 추천순 내 기록 (정렬 명세 12-07) ─────────────────────────────────────────
+
+    /**
+     * 내 기록 합 s 를 제품마다 붙인다(별칭 sm). 내 기록 = s ÷ (s + 5) 는 ListSort.REC_VALUE 가 한다.
+     * <ul>
+     *   <li>행동 목록: 새벽 계산 판의 sort_actions — 로그인한 사람은 계정 기록 + 이 기기에서 로그인하지 않고 한 기록.
+     *       같은 제품 · 같은 행동 · 같은 날은 한 번(DISTINCT)</li>
+     *   <li>행동마다 행동 무게 × 최근 무게(0.5 ^ (지난 날수 ÷ 14)) × 비슷함(sort_neighbors, 자기 자신 1)을 이웃 제품에 더한다</li>
+     *   <li>판이 없거나 계정 · 기기가 없으면 행이 없다 — 내 기록 0</li>
+     * </ul>
+     */
+    private static String mineJoin(SortContext ctx, List<Object> args) {
+        LocalDate base = ctx.baseDate() == null ? LocalDate.now() : ctx.baseDate();
+        args.add(Date.valueOf(base));
+        args.add(ctx.snapshotId());
+        String who;
+        if (ctx.userId() != null && ctx.deviceId() != null) {
+            who = "(a.user_id = ? OR a.anonymous_id = ?)";
+            args.add(ctx.userId());
+            args.add(ctx.deviceId());
+        } else if (ctx.userId() != null) {
+            who = "a.user_id = ?";
+            args.add(ctx.userId());
+        } else if (ctx.deviceId() != null) {
+            who = "a.anonymous_id = ?";
+            args.add(ctx.deviceId());
+        } else {
+            who = "FALSE";
+        }
+        args.add(ctx.snapshotId());
+        return " LEFT JOIN (SELECT n.neighbor_id AS product_id,"
+                + " SUM(" + SortAction.weightSql("a.action") + " * POWER(0.5, (?::date - a.day) / 14.0) * n.sim) AS s"
+                + " FROM (SELECT DISTINCT a.product_id, a.action, a.day FROM sort_actions a"
+                + " WHERE a.snapshot_id = ? AND " + who + ") a"
+                + " JOIN sort_neighbors n ON n.snapshot_id = ? AND n.product_id = a.product_id"
+                + " GROUP BY n.neighbor_id) sm ON sm.product_id = p.id";
     }
 
     // ── 필터 시트 (SRCH_008) ──────────────────────────────────────────────────────

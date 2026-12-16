@@ -20,6 +20,8 @@ import com.example.nutriuniv.domain.search.dto.SearchResponse;
 import com.example.nutriuniv.domain.search.repository.ProductSearchRepository;
 import com.example.nutriuniv.domain.search.repository.ProductSearchRepository.Candidate;
 import com.example.nutriuniv.domain.search.repository.ProductSearchRepository.Predicate;
+import com.example.nutriuniv.domain.sort.SortContext;
+import com.example.nutriuniv.domain.sort.SortContextResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,6 +55,7 @@ public class ProductSearchService {
     private final OwnerResolver ownerResolver;
     private final SearchDictionaryService dictionary;
     private final SearchSettingService settings;
+    private final SortContextResolver sortContextResolver;
 
     @Transactional(readOnly = true)
     public SearchResponse search(String q, String goalParam, String sortParam, int page, int size, Actor actor) {
@@ -76,6 +79,7 @@ public class ProductSearchService {
         int slot = EerBand.slot(goal, band);
         ListSort sort = ListSort.from(sortParam, ListSort.SEARCH_DEFAULT);
         Owner owner = ownerResolver.resolveOrNull(actor);
+        SortContext sortContext = sortContextResolver.resolve(actor);
 
         Predicate exact = searchRepository.exactPredicate(raw, normalized, chosung);
         searchRepository.setSimilarityLimit(settings.similarityThreshold());
@@ -83,7 +87,7 @@ public class ProductSearchService {
 
         // 이름 전체 일치 — 정렬과 상관없이 맨 위 한 칸 (묶음 ①)
         Long pinnedId = chosung == null ? searchRepository.pinnedId(normalized, goal, slot).orElse(null) : null;
-        ProductListQuery.Page hits = listQuery.page(scope, false, ProductListQuery.Filters.NONE, goal, slot, sort, owner,
+        ProductListQuery.Page hits = listQuery.page(scope, false, ProductListQuery.Filters.NONE, goal, slot, sort, sortContext,
                 pinnedId, size, page * size);
 
         List<Long> ids = new ArrayList<>(hits.ids());
@@ -111,7 +115,7 @@ public class ProductSearchService {
 
         return new SearchResponse(raw, goal.name(), band.kcal(), sort.name(), sort.label(), total, page, size,
                 (long) (page + 1) * size < hits.total(), pinned, categoryLink(normalized), cards,
-                didYouMean, sameCategoryTop, noResult, ListSort.RULE_VERSION);
+                didYouMean, sameCategoryTop, noResult, sortContext.ruleVersion());
     }
 
     /** 검색어가 중분류(또는 합산 칩) 이름과 같으면 그 순위로 가는 길. */
