@@ -5,6 +5,7 @@ import lombok.Getter;
 
 import java.math.BigDecimal;
 import java.util.List;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @Getter
 @Builder
@@ -20,11 +21,11 @@ public class AdminProductPageResponse {
     public static class AdminProductListResponse {
         private Long id;
         private String name;
-        private BrandInfo brand;
-        private CategoryInfo category;
+        @Schema(nullable = true) private BrandInfo brand;
+        @Schema(nullable = true) private CategoryInfo category;
         private boolean isActive;
-        private String linkStatus;      // LINKED / UNLINKED / FAILED / null (쿠팡 미구현)
-        private BigDecimal nutritionScore;
+        @Schema(allowableValues = {"LINKED", "UNLINKED", "FAILED", "REVIEW"}) private String linkStatus;      // LINKED / UNLINKED / FAILED / null (쿠팡 미구현)
+        @Schema(nullable = true) private BigDecimal nutritionScore;
     }
 
     @Getter

@@ -8,6 +8,8 @@ import lombok.Getter;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import com.example.nutriuniv.domain.grade.entity.RecalibrationStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /** GET /admin/grade-recalibrations 출력 — 적용 시점 기록(전후로 같은 제품 등급이 바뀜). 최신순. */
 @Getter
@@ -21,17 +23,17 @@ public class RecalibrationHistoryResponse {
     public static class Item {
         private Long recalibrationId;
         private String version;
-        private String status;          // APPLIED | ROLLED_BACK
+        @Schema(implementation = RecalibrationStatus.class) private String status;          // APPLIED | ROLLED_BACK
 
-        @JsonFormat(pattern = "yyyy-MM-dd")
+        @Schema(nullable = true) @JsonFormat(pattern = "yyyy-MM-dd")
         private LocalDate baseDate;
 
-        private Integer sampleCount;    // 모수 (target_count)
+        @Schema(nullable = true) private Integer sampleCount;    // 모수 (target_count)
 
-        @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
+        @Schema(nullable = true) @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
         private LocalDateTime appliedAt;
 
-        private String memo;
+        @Schema(nullable = true) private String memo;
 
         public static Item from(GradeRecalibration r) {
             return Item.builder()

@@ -6,6 +6,7 @@ import lombok.Getter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @Getter
 @Builder
@@ -13,9 +14,9 @@ public class AdminDashboardResponse {
 
     private long totalProducts;
     private CategoryStats totalCategories;
-    private BigDecimal avgNutritionScore;
+    @Schema(nullable = true) private BigDecimal avgNutritionScore;
 
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
+    @Schema(nullable = true) @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime lastUpdatedAt;
 
     private CoupangLinkStats coupangLinkStatus;

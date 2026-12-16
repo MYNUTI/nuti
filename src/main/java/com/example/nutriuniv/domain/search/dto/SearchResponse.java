@@ -4,6 +4,9 @@ import com.example.nutriuniv.domain.product.dto.ProductCard;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.List;
+import com.example.nutriuniv.domain.goal.entity.GoalType;
+import com.example.nutriuniv.domain.product.enums.ListSort;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * GET /search (v3 SRCH_001 · SRCH_005) — 묶음 없이 한 목록.
@@ -16,18 +19,18 @@ import java.util.List;
  */
 public record SearchResponse(
         String query,
-        String goal,
+        @Schema(implementation = GoalType.class) String goal,
         int kcalBand,
-        String sort,
+        @Schema(implementation = ListSort.class) String sort,
         String sortLabel,
         long total,
         int page,
         int size,
         boolean hasNext,
-        @JsonInclude(JsonInclude.Include.NON_NULL) ProductCard pinned,
-        @JsonInclude(JsonInclude.Include.NON_NULL) CategoryLink category,
+        @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL) ProductCard pinned,
+        @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL) CategoryLink category,
         List<ProductCard> items,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String didYouMean,
+        @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL) String didYouMean,
         List<ProductCard> sameCategoryTop,
         boolean analysisRequestAvailable
 ) {

@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.time.LocalDateTime;
+import com.example.nutriuniv.domain.goal.entity.GoalType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * PUT /me/goal 출력 — 전/후/이유를 한 응답에 (추가 조회 금지, 기능명세서 2.4).
@@ -14,13 +16,13 @@ import java.time.LocalDateTime;
 @Builder
 public class GoalUpdateResponse {
 
-    private String goal;
+    @Schema(implementation = GoalType.class) private String goal;
     private String label;
 
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime appliedAt;
 
-    private Recalculation recalculation;
+    @Schema(nullable = true) private Recalculation recalculation;
 
     @Getter
     @Builder
@@ -36,7 +38,7 @@ public class GoalUpdateResponse {
     @Getter
     @Builder
     public static class Grade {
-        private String grade;
-        private String label;
+        @Schema(nullable = true, implementation = com.example.nutriuniv.domain.grade.entity.Grade.class) private String grade;
+        @Schema(nullable = true) private String label;
     }
 }

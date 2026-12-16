@@ -37,7 +37,7 @@ public enum ListSort {
             + "- **RECOMMENDED** 추천순 — 최근 90일에 보거나 저장한 제품과 같은 종류 · 브랜드를 위로 올림. "
             + "로그인 안 해도 X-Anonymous-Id 헤더가 있으면 적용. 기록이 없으면 인기순과 같은 순서(sort 는 그대로 RECOMMENDED)\n"
             + "- **CALORIES_LOW** 칼로리 낮은 순 · **PROTEIN_HIGH** 단백질 많은 순 · **SUGAR_LOW** 당류 적은 순 — "
-            + "100g(음료 100mL)당 값 기준. 카드 sortValue.text 에 「단백질 21g · 100g당」처럼 옴(이 세 정렬에서만)\n\n"
+            + "100g(음료 100mL)당 값 기준. 카드 sortValue.text 에 「100g당 단백질 21g」처럼 옴(이 세 정렬에서만 — 카드 태그 자리에 tags 대신 이 값 하나)\n\n"
             + "점수 없는 제품과 정렬할 값이 없는 제품은 늘 맨 뒤. 이 밖의 값은 400 INVALID_QUERY_PARAM.";
 
     /** 인기 점수. */

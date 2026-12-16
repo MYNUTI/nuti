@@ -2,6 +2,9 @@ package com.example.nutriuniv.domain.analysis.dto;
 
 import lombok.Builder;
 import lombok.Getter;
+import com.example.nutriuniv.domain.analysis.entity.AnalysisRequestStatus;
+import com.example.nutriuniv.domain.analysis.entity.AnalysisRequestType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * POST /analysis-requests 출력.
@@ -11,9 +14,9 @@ import lombok.Getter;
 @Builder
 public class AnalysisRequestResponse {
     private Long requestId;
-    private String type;
+    @Schema(implementation = AnalysisRequestType.class) private String type;
     private int requestCount;
-    private String status;              // ANALYZING | REVIEWING | DONE | FAILED
+    @Schema(implementation = AnalysisRequestStatus.class) private String status;              // ANALYZING | REVIEWING | DONE | FAILED
     private String statusLabel;         // 분석 중 · 확인 중 · 완료 · 분석 못 함
     private boolean alreadyRequested;
     private String message;

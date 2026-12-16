@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 import lombok.Getter;
+import com.example.nutriuniv.domain.goal.entity.GoalType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * GET /app/bootstrap 출력 (기능명세서 1.1). 이 한 번으로 첫 화면을 정한다.
@@ -21,10 +23,10 @@ public class BootstrapResponse {
     private boolean bodyProfileConsented;   // 「몸 정보 수집·이용」
     private boolean marketingConsented;     // 「광고성 정보 수신」
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
     private Integer kcalBand;
-    private String goal;                    // WEIGHT_LOSS | MUSCLE_GAIN (미설정·기기 ID 없음은 WEIGHT_LOSS)
+    @Schema(implementation = GoalType.class) private String goal;                    // WEIGHT_LOSS | MUSCLE_GAIN (미설정·기기 ID 없음은 WEIGHT_LOSS)
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
     private String currentPolicyVersion;    // 정책 행이 아직 없으면 null
 }

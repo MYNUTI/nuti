@@ -7,12 +7,13 @@ import lombok.Getter;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @Getter
 @Builder
 public class NutrientClaimResponse {
 
-    private String code;
+    @Schema(implementation = NutrientClaim.class) private String code;
     private String label;
     private String nutrient;
     private String claimLevel;

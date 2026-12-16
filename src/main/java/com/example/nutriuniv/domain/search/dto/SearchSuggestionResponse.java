@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * GET /search/suggestions 출력 (기능명세서 6.2). type=PRODUCT(제품 제안, productId 있음) | KEYWORD(사전 대표어 제안).
@@ -19,14 +20,14 @@ public class SearchSuggestionResponse {
     @Getter
     @Builder
     public static class Item {
-        private String type;                    // PRODUCT | KEYWORD
+        @Schema(allowableValues = {"PRODUCT", "KEYWORD"}) private String type;                    // PRODUCT | KEYWORD
 
-        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
         private Long productId;
 
         private String name;
 
-        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
         private String brandName;
 
         private List<List<Integer>> matchedRanges;

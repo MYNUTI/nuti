@@ -5,19 +5,20 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /** GET · PUT /me/body-profile 출력. saved=false 면 값은 모두 null 이고 kcalBand 는 기본 2000. */
 public record BodyProfileResponse(
         boolean consented,
         boolean saved,
-        String gender,
-        Integer birthYear,
-        BigDecimal heightCm,
-        BigDecimal weightKg,
-        String activityLevel,
-        Integer dailyKcal,
+        @Schema(nullable = true, implementation = BodyProfile.Gender.class) String gender,
+        @Schema(nullable = true) Integer birthYear,
+        @Schema(nullable = true) BigDecimal heightCm,
+        @Schema(nullable = true) BigDecimal weightKg,
+        @Schema(nullable = true, implementation = BodyProfile.ActivityLevel.class) String activityLevel,
+        @Schema(nullable = true) Integer dailyKcal,
         int kcalBand,
-        @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime updatedAt
+        @Schema(nullable = true) @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime updatedAt
 ) {
 
     public static BodyProfileResponse of(boolean consented, BodyProfile p, int defaultBand) {

@@ -2,6 +2,7 @@ package com.example.nutriuniv.domain.admin.dto;
 
 import lombok.Builder;
 import lombok.Getter;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * 재방문 W2 합격 바 — cohort별.
@@ -13,9 +14,9 @@ import lombok.Getter;
 @Getter
 @Builder
 public class AdminRetentionResponse {
-    private String cohort;
+    @Schema(nullable = true, allowableValues = {"warm", "cold"}) private String cohort;
     private long w1Users;
     private long retainedUsers;
     private double retentionRate;
-    private String verdict;
+    @Schema(allowableValues = {"PASS", "S4", "FAIL"}) private String verdict;
 }

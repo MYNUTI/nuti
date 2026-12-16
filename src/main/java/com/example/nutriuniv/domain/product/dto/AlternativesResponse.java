@@ -2,6 +2,9 @@ package com.example.nutriuniv.domain.product.dto;
 
 import java.math.BigDecimal;
 import java.util.List;
+import com.example.nutriuniv.domain.goal.entity.GoalType;
+import com.example.nutriuniv.domain.grade.entity.Nutrient;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * GET /products/{id}/alternatives (v3 COMP_001) — 같은 중분류에서 goal 점수가 더 높은 제품, 점수 높은 순.
@@ -9,7 +12,7 @@ import java.util.List;
  */
 public record AlternativesResponse(
         ProductCard current,
-        String goal,
+        @Schema(implementation = GoalType.class) String goal,
         int kcalBand,
         long total,
         int page,
@@ -21,5 +24,5 @@ public record AlternativesResponse(
     public record Alternative(ProductCard product, List<Diff> diffs) {}
 
     /** text 예: 「칼로리 −29kcal」「당류 −2.8g」. */
-    public record Diff(String nutrient, String label, String unit, BigDecimal diff, String text) {}
+    public record Diff(@Schema(implementation = Nutrient.class) String nutrient, String label, @Schema(allowableValues = {"kcal", "g", "mg"}) String unit, BigDecimal diff, String text) {}
 }

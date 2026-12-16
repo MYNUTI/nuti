@@ -3,6 +3,7 @@ package com.example.nutriuniv.domain.saved.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 import lombok.Getter;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /** POST → {saved:true, savedCount} / DELETE → {saved:false}. 둘 다 멱등(200). */
 @Getter
@@ -11,7 +12,7 @@ public class SaveResultResponse {
 
     private boolean saved;
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
     private Long savedCount;
 
     public static SaveResultResponse saved(long savedCount) {

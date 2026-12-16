@@ -6,16 +6,18 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.time.LocalDateTime;
+import com.example.nutriuniv.domain.auth.client.OAuthProvider;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /** GET /users/me 출력 (API 명세 「기존 수정」) — name·gender·birthDate 미수집으로 축소. role 은 관리자 화면 분기용으로 유지. */
 @Getter
 @Builder
 public class UserResponse {
     private Long id;
-    private String email;
+    @Schema(nullable = true) private String email;
     private String nickname;
-    private String provider;   // KAKAO | GOOGLE | NAVER
-    private String role;       // USER / ADMIN — 프론트 관리자 페이지 분기용
+    @Schema(implementation = OAuthProvider.class) private String provider;   // KAKAO | GOOGLE | NAVER
+    @Schema(allowableValues = {"USER", "ADMIN"}) private String role;       // USER / ADMIN — 프론트 관리자 페이지 분기용
 
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime createdAt;
