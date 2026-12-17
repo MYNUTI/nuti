@@ -33,6 +33,9 @@ public enum Seller {
     /** 판매처 자료가 붙어 있는가. false 면 거르면 0개. */
     public boolean available() { return available; }
 
+    /** 수집 출처(products.source)로 거르는 판매처인가 — 대상이 작아(전체의 2~3%) 출처 제품을 먼저 모으는 쿼리를 쓴다. */
+    public boolean bySource() { return this == OLIVE_YOUNG || this == KURLY; }
+
     /** 쿠팡에서 지금 살 수 있는 연결 — 판매 상태를 확인 못 한 연결은 뺀다(품절과 같게 · DATA_006). 별칭 cl = coupang_links. */
     public static final String COUPANG_ON_SALE = "(cl.link_status = 'LINKED' AND COALESCE(cl.affiliate_url, '') <> ''"
             + " AND COALESCE(cl.missed_refreshes, 0) < " + com.example.nutriuniv.domain.coupang.entity.CoupangLink.SALE_UNKNOWN_AFTER + ")";

@@ -28,4 +28,12 @@ class SellerTest {
             assertEquals("FALSE", s.sql(), s.name());
         }
     }
+
+    @Test
+    void 출처로_거르는_판매처는_올리브영_컬리뿐() {
+        assertTrue(Seller.OLIVE_YOUNG.bySource());
+        assertTrue(Seller.KURLY.bySource());
+        assertFalse(Seller.COUPANG.bySource());
+        assertFalse(Seller.CU.bySource());
+    }
 }

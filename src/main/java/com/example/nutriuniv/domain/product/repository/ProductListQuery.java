@@ -184,6 +184,7 @@ public class ProductListQuery {
      */
     public Map<Long, List<Long>> topPerChip(Collection<Long> chipIds, Filters f, GoalType goal, int slot, int n) {
         if (chipIds == null || chipIds.isEmpty() || n < 1) return Collections.emptyMap();
+        if (narrowBySource(f)) return topPerChipFromSource(chipIds, f, goal, slot, n);
         String grades = " JOIN product_grades pg ON pg.product_id = p.id AND pg.goal = ? AND pg.eer_band = ?";
         String order = " ORDER BY pg.score DESC, p.name, p.id LIMIT " + n;
         List<Object> args = new ArrayList<>(List.of(goal.name(), slot));
@@ -203,6 +204,38 @@ public class ProductListQuery {
                 + ") u ORDER BY u.score DESC, u.name, u.id LIMIT " + n + ") t"
                 + " WHERE c.id IN (" + String.join(",", Collections.nCopies(chipIds.size(), "?")) + ")"
                 + " ORDER BY c.id, t.score DESC, t.name, t.id";
+        Map<Long, List<Long>> out = new HashMap<>();
+        jdbcTemplate.query(sql, rs -> { out.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>()).add(rs.getLong(2)); }, args.toArray());
+        return out;
+    }
+
+    /** 판매처 필터가 모두 출처 기준(올리브영 · 컬리)인가 — 대상 제품이 적어 먼저 모으는 쪽이 빠르다. */
+    static boolean narrowBySource(Filters f) {
+        return !f.sellers().isEmpty() && f.sellers().stream().allMatch(Seller::bySource);
+    }
+
+    /**
+     * topPerChip 의 출처 판매처용 — 결과(칩마다 점수 높은 순 → 이름순 → id 순 상위 n 개, 같이 보이는 곳 포함)는 같다.
+     * <p>점수 순으로 칩마다 내려가는 방식은 필터에 맞는 제품이 드물면(올리브영 1.7% · 컬리 2.8%) 칩 끝까지 훑는다.
+     * 여기서는 필터에 맞는 순위 대상 제품(source 인덱스로 수천 개)을 먼저 모으고, 소속 중분류와 같이 보이는 곳으로 칩에 나눈 뒤 칩마다 n 개를 자른다.
+     */
+    private Map<Long, List<Long>> topPerChipFromSource(Collection<Long> chipIds, Filters f, GoalType goal, int slot, int n) {
+        List<Object> args = new ArrayList<>(List.of(goal.name(), slot));
+        String where = where(Scope.all(), true, f, null, args);
+        String in = String.join(",", Collections.nCopies(chipIds.size(), "?"));
+        args.addAll(chipIds);
+        args.addAll(chipIds);
+        args.add(n);
+        String sql = "WITH cand AS (SELECT p.id, p.name, p.category_id, pg.score" + FROM
+                + " JOIN product_grades pg ON pg.product_id = p.id AND pg.goal = ? AND pg.eer_band = ?"
+                + " WHERE " + where + "),"
+                + " mem AS (SELECT x.category_id AS chip, x.id, x.name, x.score FROM cand x WHERE x.category_id IN (" + in + ")"
+                + " UNION"
+                + " SELECT pcc.category_id, x.id, x.name, x.score FROM cand x"
+                + " JOIN product_category_chips pcc ON pcc.product_id = x.id WHERE pcc.category_id IN (" + in + "))"
+                + " SELECT chip, id FROM (SELECT chip, id, name, score,"
+                + " ROW_NUMBER() OVER (PARTITION BY chip ORDER BY score DESC, name, id) AS rn FROM mem) t"
+                + " WHERE rn <= ? ORDER BY chip, score DESC, name, id";
         Map<Long, List<Long>> out = new HashMap<>();
         jdbcTemplate.query(sql, rs -> { out.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>()).add(rs.getLong(2)); }, args.toArray());
         return out;
