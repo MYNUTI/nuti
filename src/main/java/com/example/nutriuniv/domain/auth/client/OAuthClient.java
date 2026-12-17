@@ -14,6 +14,14 @@ public interface OAuthClient {
     String getAccessToken(String code);
 
     /**
+     * state 를 같이 보내는 교환 — 인가 요청에 쓴 state 를 토큰 요청에도 넣는 프로바이더(네이버)만 재정의한다.
+     * state 가 없으면(프론트가 아직 보내지 않으면) code 만으로 교환한다.
+     */
+    default String getAccessToken(String code, String state) {
+        return getAccessToken(code);
+    }
+
+    /**
      * 프로바이더 access token으로 유저 정보를 조회한다.
      */
     OAuthUserInfo getUserInfo(String accessToken);
