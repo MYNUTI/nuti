@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * 계정 삭제 (v3 ACCT_008) — 되돌릴 수 없다. 한 트랜잭션: 실패하면 계정을 그대로 둔다.
  * <ul>
- *   <li>지운다: 계정 정보 · 계정 목표 · 즐겨찾기 · 최근 본 제품 · 동의 이력 · 몸 정보(칼로리 구간 포함) · 로그인 토큰 · 추천 캐시 · 기기 연결</li>
+ *   <li>지운다: 계정 정보 · 계정 목표 · 즐겨찾기 · 최근 본 제품 · 동의 이력 · 몸 정보(칼로리 구간 포함) · 로그인 토큰 · 추천 캐시 · 기기 연결 · 웹 푸시 구독</li>
  *   <li>남긴다(계정 연결만 끊음): 분석 요청 · 제보 — 운영 대기열에서 계속 처리한다. 이용 로그 · 이벤트도 계정 칸만 비운다</li>
  *   <li>같은 회사 계정으로 다시 로그인하면 새 가입으로 처리된다(행을 지우므로)</li>
  * </ul>
@@ -34,7 +34,8 @@ public class AccountDeletionService {
             new String[]{"body_profiles", "user_id"},
             new String[]{"user_nutrition", "user_id"},      // v2 영양정보
             new String[]{"recommendation_cache", "user_id"},
-            new String[]{"anonymous_users", "merged_user_id"}
+            new String[]{"anonymous_users", "merged_user_id"},
+            new String[]{"push_subscriptions", "user_id"}    // 웹 푸시 구독 (RTN_008)
     );
 
     /** 행은 남기고 계정 칸만 비우는 표. */

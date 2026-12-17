@@ -16,6 +16,8 @@ public enum ErrorCode {
     REQUIRED_CONSENT_MISSING(HttpStatus.BAD_REQUEST, "필수 동의 항목에 모두 동의해야 가입할 수 있습니다."),
     // 저장·요청처럼 소유자가 필요한 API 를 로그인도 기기 ID 도 없이 부름 — 클라이언트 버그. 기기 ID 는 첫 실행 때 기기가 만든다 (v3 ACCT_001)
     ANONYMOUS_ID_REQUIRED(HttpStatus.BAD_REQUEST, "X-Anonymous-Id 헤더(기기 UUID)가 필요합니다."),
+    // 웹 푸시 구독 값(endpoint · p256dh · auth)이 브라우저 PushSubscription 모양이 아니거나 알려진 푸시 서비스 주소가 아님 (RTN_008)
+    PUSH_SUBSCRIPTION_INVALID(HttpStatus.BAD_REQUEST, "푸시 구독 정보가 올바르지 않습니다."),
 
     // 401 Unauthorized
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "인증이 필요합니다."),
@@ -60,7 +62,11 @@ public enum ErrorCode {
     DAILY_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "일일 요청 한도를 초과했습니다."),
 
     // 500 Internal Server Error
-    INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내부 오류가 발생했습니다.");
+    INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내부 오류가 발생했습니다."),
+
+    // 503 Service Unavailable
+    // 서버에 VAPID 키가 없음 — 클라이언트는 알림 켜기를 막는다 (GET /meta/web-push 의 enabled = false 와 같다)
+    PUSH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 알림을 켤 수 없습니다.");
 
     private final HttpStatus httpStatus;
     private final String message;

@@ -19,6 +19,7 @@ import com.example.nutriuniv.domain.consent.service.ConsentReader;
 import com.example.nutriuniv.domain.consent.service.ConsentService;
 import com.example.nutriuniv.domain.goal.entity.GoalType;
 import com.example.nutriuniv.domain.goal.service.GoalService;
+import com.example.nutriuniv.domain.push.repository.PushSubscriptionRepository;
 import com.example.nutriuniv.domain.user.entity.User;
 import com.example.nutriuniv.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -57,6 +58,7 @@ public class AuthService {
     private final ConsentService consentService;
     private final ConsentReader consentReader;
     private final GoalService goalService;
+    private final PushSubscriptionRepository pushSubscriptionRepository;
 
     // ── POST /auth/oauth ──────────────────────────────────────────────────────────
 
@@ -182,13 +184,14 @@ public class AuthService {
 
     // ── POST /auth/logout ─────────────────────────────────────────────────────────
 
-    /** 토큰 필수(본인). 유저 단위 refresh 토큰 전체 삭제. */
+    /** 토큰 필수(본인). 유저 단위 refresh 토큰 전체 삭제 + 그 계정의 웹 푸시 구독 삭제(로그아웃 뒤 그 계정으로 알리지 않음 · RTN_008). */
     @Transactional
     public void logout(Actor actor) {
         if (!actor.isLoggedIn()) {
             throw new CustomException(ErrorCode.UNAUTHORIZED);
         }
         authTokenRepository.deleteByUserId(actor.userId());
+        pushSubscriptionRepository.deleteByUserId(actor.userId());
     }
 
     // ── 헬퍼 ──────────────────────────────────────────────────────────────────────

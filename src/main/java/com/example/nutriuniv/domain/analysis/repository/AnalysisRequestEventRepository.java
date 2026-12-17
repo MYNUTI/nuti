@@ -50,6 +50,10 @@ public interface AnalysisRequestEventRepository extends JpaRepository<AnalysisRe
     @Query("UPDATE AnalysisRequestEvent e SET e.userId = :userId, e.anonymousId = null WHERE e.anonymousId = :anonymousId")
     int transferToUser(@Param("anonymousId") String anonymousId, @Param("userId") Long userId);
 
+    /** 그 요청을 보낸 계정 · 기기 (분석 완료 알림 · RTN_008). 행마다 [userId, anonymousId] 중 하나. */
+    @Query("SELECT DISTINCT e.userId, e.anonymousId FROM AnalysisRequestEvent e WHERE e.requestId = :requestId AND e.channel IN :channels")
+    List<Object[]> findRequesters(@Param("requestId") Long requestId, @Param("channels") Collection<AnalysisRequestChannel> channels);
+
     /** 기기 기록 삭제(ADM_006) — 요청은 남기고 기기 연결만 끊는다. */
     @Modifying(clearAutomatically = true)
     @Query("UPDATE AnalysisRequestEvent e SET e.anonymousId = null WHERE e.anonymousId = :anonymousId")

@@ -9,6 +9,7 @@ import com.example.nutriuniv.domain.goal.entity.UserGoal;
 import com.example.nutriuniv.domain.goal.repository.UserGoalRepository;
 import com.example.nutriuniv.domain.history.repository.ViewHistoryRepository;
 import com.example.nutriuniv.domain.product.entity.Product;
+import com.example.nutriuniv.domain.push.repository.PushSubscriptionRepository;
 import com.example.nutriuniv.domain.report.repository.ProductReportRepository;
 import com.example.nutriuniv.domain.saved.entity.SavedProduct;
 import com.example.nutriuniv.domain.saved.repository.SavedProductRepository;
@@ -40,6 +41,7 @@ class AnonymousMergeServiceTest {
     @Mock AnalysisRequestEventRepository analysisRequestEventRepository;
     @Mock ViewHistoryRepository viewHistoryRepository;
     @Mock ProductReportRepository productReportRepository;
+    @Mock PushSubscriptionRepository pushSubscriptionRepository;
 
     @InjectMocks AnonymousMergeService service;
 
@@ -95,6 +97,7 @@ class AnonymousMergeServiceTest {
         verify(anonymousUserRepository).save(link.capture());
         assertEquals(DEVICE, link.getValue().getAnonymousId());
         assertEquals(7L, link.getValue().getMergedUserId());
+        verify(pushSubscriptionRepository).transferToUser(DEVICE, 7L);   // 웹 푸시 구독도 계정으로 (RTN_008)
     }
 
     @Test

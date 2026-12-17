@@ -11,6 +11,7 @@ import com.example.nutriuniv.domain.analysis.dto.PopularRequestResponse;
 import com.example.nutriuniv.domain.analysis.entity.AnalysisRequest;
 import com.example.nutriuniv.domain.analysis.entity.AnalysisRequestChannel;
 import com.example.nutriuniv.domain.analysis.entity.AnalysisRequestEvent;
+import com.example.nutriuniv.domain.analysis.entity.AnalysisRequestFinished;
 import com.example.nutriuniv.domain.analysis.entity.AnalysisRequestStatus;
 import com.example.nutriuniv.domain.analysis.entity.AnalysisRequestType;
 import com.example.nutriuniv.domain.analysis.repository.AnalysisRequestEventRepository;
@@ -26,6 +27,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -80,6 +82,7 @@ public class AnalysisRequestService {
     private final OwnerResolver ownerResolver;
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate txNew;
+    private final ApplicationEventPublisher eventPublisher;
 
     public AnalysisRequestService(AnalysisRequestRepository requestRepository,
                                   AnalysisRequestEventRepository eventRepository,
@@ -87,7 +90,8 @@ public class AnalysisRequestService {
                                   ProductNutrientRepository productNutrientRepository,
                                   OwnerResolver ownerResolver,
                                   JdbcTemplate jdbcTemplate,
-                                  PlatformTransactionManager transactionManager) {
+                                  PlatformTransactionManager transactionManager,
+                                  ApplicationEventPublisher eventPublisher) {
         this.requestRepository = requestRepository;
         this.eventRepository = eventRepository;
         this.productRepository = productRepository;
@@ -96,6 +100,7 @@ public class AnalysisRequestService {
         this.jdbcTemplate = jdbcTemplate;
         this.txNew = new TransactionTemplate(transactionManager);
         this.txNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.eventPublisher = eventPublisher;
     }
 
     /** 접수 결과 — mine = 이 기기가 전에 이미 요청했다(이번엔 세지 않음), others = 다른 기기가 먼저 요청했다. */
@@ -297,7 +302,10 @@ public class AnalysisRequestService {
                 result = productByBarcode(request);
             }
         }
+        boolean finishing = !request.getStatus().isTerminal() && next.isTerminal();
         request.changeStatus(next, adminUserId, result);
+        // 처리 중 → 완료 · 분석 못 함: 커밋 뒤 보낸 사람에게 웹 푸시 (RTN_008). 끝난 요청을 다시 고치면 알리지 않는다
+        if (finishing) eventPublisher.publishEvent(new AnalysisRequestFinished(request.getId(), next, result));
     }
 
     /** 바코드로 들어온 새 제품 요청이면 그 바코드에 지금 연결된 제품 (여럿이면 id 가 가장 작은 것). 없으면 null. */
