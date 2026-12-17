@@ -1,6 +1,8 @@
 package com.example.nutriuniv.domain.product.repository;
 
 import com.example.nutriuniv.domain.goal.entity.GoalType;
+import com.example.nutriuniv.domain.ingredient.enums.IngredientChip;
+import com.example.nutriuniv.domain.ingredient.service.IngredientFlagService;
 import com.example.nutriuniv.domain.product.enums.FilterChip;
 import com.example.nutriuniv.domain.product.enums.ListSort;
 import com.example.nutriuniv.domain.product.enums.Seller;
@@ -18,6 +20,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -26,7 +29,7 @@ import java.util.Map;
  * <ul>
  *   <li>Scope: 어떤 제품 묶음인가 (검색어 · 칩 · 중분류)</li>
  *   <li>rankable: 순위에 드는 제품만 — 분석 완료 · 생산 중 · 현행 · 숨긴 분류(「기타」) 아님 (등급 없음 · 단종 · 생산 중단 · 현행 아님 · 점수 제외 · 분류 못 정함 제외)</li>
- *   <li>필터: 탭끼리 AND, 탭 안 값끼리 OR (SRCH_008)</li>
+ *   <li>필터: 탭끼리 AND, 탭 안 값끼리 OR (SRCH_008). 원재료 탭만 「무○○」끼리 AND(필터 명세 12-11)</li>
  * </ul>
  */
 @Repository
@@ -49,10 +52,18 @@ public class ProductListQuery {
             + " AND NOT EXISTS (SELECT 1 FROM categories hc WHERE hc.id = p.category_id AND hc.is_hidden = TRUE)";
 
     private final JdbcTemplate jdbcTemplate;
+    private final IngredientFlagService ingredientFlags;
 
-    public record Scope(String sql, List<Object> args) {
+    /**
+     * wide: 여러 중분류를 한꺼번에 보는 범위(대분류 전체 · 종류를 고르지 않은 첫 화면) — 원재료 칩은 그 칩이 뜨는 중분류의 제품에서만 찾는다.
+     */
+    public record Scope(String sql, List<Object> args, boolean wide) {
+        public Scope(String sql, List<Object> args) {
+            this(sql, args, false);
+        }
+
         public static Scope all() {
-            return new Scope("TRUE", List.of());
+            return new Scope("TRUE", List.of(), true);
         }
 
         /**
@@ -75,7 +86,7 @@ public class ProductListQuery {
         public static Scope major(long majorId) {
             return new Scope("p.category_id = ANY (ARRAY(SELECT c.id FROM categories c WHERE c.parent_id = ?))"
                     + " OR p.id = ANY (ARRAY(SELECT pcc.product_id FROM product_category_chips pcc"
-                    + " JOIN categories cc ON cc.id = pcc.category_id WHERE cc.parent_id = ?))", List.of(majorId, majorId));
+                    + " JOIN categories cc ON cc.id = pcc.category_id WHERE cc.parent_id = ?))", List.of(majorId, majorId), true);
         }
 
         /** 같은 중분류 (더 맞는 제품). */
@@ -86,21 +97,26 @@ public class ProductListQuery {
         public Scope and(String sql, List<Object> args) {
             List<Object> a = new ArrayList<>(this.args);
             a.addAll(args);
-            return new Scope("(" + this.sql + ") AND (" + sql + ")", a);
+            return new Scope("(" + this.sql + ") AND (" + sql + ")", a, wide);
         }
     }
 
-    public record Filters(List<String> brands, List<FilterChip> nutrients, List<Seller> sellers) {
-        public static final Filters NONE = new Filters(List.of(), List.of(), List.of());
+    public record Filters(List<String> brands, List<FilterChip> nutrients, List<Seller> sellers, List<IngredientChip> ingredients) {
+        public static final Filters NONE = new Filters(List.of(), List.of(), List.of(), List.of());
 
         public Filters {
             brands = brands == null ? List.of() : List.copyOf(brands);
             nutrients = nutrients == null ? List.of() : List.copyOf(nutrients);
             sellers = sellers == null ? List.of() : List.copyOf(sellers);
+            ingredients = ingredients == null ? List.of() : List.copyOf(ingredients);
+        }
+
+        public Filters(List<String> brands, List<FilterChip> nutrients, List<Seller> sellers) {
+            this(brands, nutrients, sellers, List.of());
         }
 
         public boolean isEmpty() {
-            return brands.isEmpty() && nutrients.isEmpty() && sellers.isEmpty();
+            return brands.isEmpty() && nutrients.isEmpty() && sellers.isEmpty() && ingredients.isEmpty();
         }
     }
 
@@ -197,7 +213,7 @@ public class ProductListQuery {
 
     public SheetCounts sheetCounts(Scope scope, Filters f) {
         List<Object> args = new ArrayList<>();
-        List<String> parts = filterParts(f, args);
+        List<String> parts = filterParts(f, scope.wide(), args);
         StringBuilder sel = new StringBuilder("SELECT COUNT(*), COUNT(*) FILTER (WHERE ")
                 .append(parts.isEmpty() ? "TRUE" : String.join(" AND ", parts)).append(")");
         for (FilterChip c : FilterChip.values()) {
@@ -315,8 +331,8 @@ public class ProductListQuery {
     }
 
     /** SELECT … ORDER BY (LIMIT 없이). args 에 인자를 채운다. */
-    private static String listSql(String select, Scope scope, boolean rankable, Filters f, GoalType goal, int slot,
-                                  ListSort sort, SortContext ctx, Long excludeId, List<Object> args) {
+    private String listSql(String select, Scope scope, boolean rankable, Filters f, GoalType goal, int slot,
+                           ListSort sort, SortContext ctx, Long excludeId, List<Object> args) {
         args.add(goal.name());
         args.add(slot);
         StringBuilder joins = new StringBuilder(
@@ -455,7 +471,7 @@ public class ProductListQuery {
 
     // ── 조건 ─────────────────────────────────────────────────────────────────────
 
-    private static String where(Scope scope, boolean rankable, Filters f, Long excludeId, List<Object> args) {
+    private String where(Scope scope, boolean rankable, Filters f, Long excludeId, List<Object> args) {
         List<String> parts = new ArrayList<>();
         parts.add("p.is_active = TRUE");
         parts.add("(" + scope.sql() + ")");
@@ -465,12 +481,12 @@ public class ProductListQuery {
             parts.add("p.id <> ?");
             args.add(excludeId);
         }
-        parts.addAll(filterParts(f, args));
+        parts.addAll(filterParts(f, scope.wide(), args));
         return String.join(" AND ", parts);
     }
 
     /** 필터 조건만 (탭끼리 AND · 탭 안 OR). */
-    private static List<String> filterParts(Filters f, List<Object> args) {
+    private List<String> filterParts(Filters f, boolean wide, List<Object> args) {
         List<String> parts = new ArrayList<>();
         if (!f.brands().isEmpty()) {
             parts.add(BRAND_LINE + " IN (" + String.join(",", Collections.nCopies(f.brands().size(), "?")) + ")");
@@ -482,6 +498,41 @@ public class ProductListQuery {
         if (!f.sellers().isEmpty()) {
             parts.add("(" + String.join(" OR ", f.sellers().stream().map(Seller::sql).toList()) + ")");
         }
+        if (!f.ingredients().isEmpty()) {
+            parts.add(ingredientSql(f.ingredients(), wide ? ingredientFlags.index() : null));
+        }
         return parts;
+    }
+
+    /**
+     * 원재료 탭 (필터 명세 12-11) — 판정은 원재료 판정 배치가 product_ingredient_flags 에 미리 해 둔다.
+     * <ul>
+     *   <li>「무○○」 칩끼리는 그리고 — 고른 원료가 모두 미포함인 제품(원재료가 빠짐없이 적힌 제품만 미포함이 된다)</li>
+     *   <li>감미료 「포함」 줄 안 · 단백질 종류 칸 안 · 유기농은 또는(포함), 줄 · 칸끼리는 그리고</li>
+     *   <li>index 가 있으면(대분류 전체 · 첫 화면) 고른 칩마다 그 칩이 뜨는 중분류의 제품에서만 찾는다
+     *       (첫 화면 「무MSG」가 MSG 를 원래 쓰지 않는 주스 · 생수로 채워지지 않게)</li>
+     * </ul>
+     * 마스크 · 분류 id 는 서버 값이라 SQL 에 바로 넣는다(인자 없음). 판정 표가 비어 있으면 0개.
+     */
+    static String ingredientSql(List<IngredientChip> chips, IngredientFlagService.Index index) {
+        int free = 0;
+        Map<String, Integer> anyOf = new LinkedHashMap<>();
+        for (IngredientChip c : chips) {
+            if (c.free()) free |= c.mask();
+            else anyOf.merge(c.section().name(), c.mask(), (a, b) -> a | b);
+        }
+        List<String> conds = new ArrayList<>();
+        if (free != 0) conds.add("(pif.excluded_mask & " + free + ") = " + free);
+        anyOf.values().forEach(m -> conds.add("(pif.included_mask & " + m + ") <> 0"));
+        StringBuilder sql = new StringBuilder("(EXISTS (SELECT 1 FROM product_ingredient_flags pif WHERE pif.product_id = p.id AND ")
+                .append(String.join(" AND ", conds)).append(")");
+        if (index != null) {
+            for (IngredientChip c : chips) {
+                List<Long> cats = index.categoriesShowing(c);
+                sql.append(cats.isEmpty() ? " AND FALSE"
+                        : " AND p.category_id IN (" + String.join(",", cats.stream().map(String::valueOf).toList()) + ")");
+            }
+        }
+        return sql.append(")").toString();
     }
 }

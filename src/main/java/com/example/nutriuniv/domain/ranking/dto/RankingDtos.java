@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import java.time.LocalDateTime;
 import java.util.List;
 import com.example.nutriuniv.domain.goal.entity.GoalType;
+import com.example.nutriuniv.domain.ingredient.enums.IngredientChip;
 import com.example.nutriuniv.domain.product.enums.FilterChip;
 import com.example.nutriuniv.domain.product.enums.ListSort;
 import com.example.nutriuniv.domain.product.enums.Seller;
@@ -79,8 +80,22 @@ public final class RankingDtos {
 
     public record SellerCount(@Schema(implementation = Seller.class) String code, String label, long count, boolean available) {}
 
-    /** GET /rankings/filters — 필터 시트: 지금 조합의 제품 수, 영양성분 칩(숨김 여부), 많이 만드는 브랜드 8, 판매처. */
-    public record FilterSheetResponse(long count, List<NutrientChip> nutrients, Brands brands, List<SellerCount> sellers) {}
+    /** 원재료 칩 하나 — rule 은 칩을 누르면 그 줄 아래 회색 상자에 보이는 기준 글. */
+    public record IngredientChipItem(@Schema(implementation = IngredientChip.class) String code, String label, String rule) {}
+
+    /** 원재료 칸 안의 한 줄 — 감미료 칸만 「미포함」(FREE) · 「포함」(INCLUDED) 두 줄이고 줄 이름을 보인다. 다른 칸은 한 줄. */
+    public record IngredientRow(@Schema(allowableValues = {"FREE", "INCLUDED"}) String row, String label, List<IngredientChipItem> chips) {}
+
+    /** 원재료 칸 — 단백질 종류 · 감미료 · 첨가물 · 기름 · 유기농 순. 띄울 칩이 없는 칸은 없다. */
+    public record IngredientSection(@Schema(allowableValues = {"PROTEIN", "SWEETENER", "ADDITIVE", "OIL", "ORGANIC"}) String code,
+                                    String label, List<IngredientRow> rows) {}
+
+    /**
+     * GET /rankings/filters — 필터 시트: 지금 조합의 제품 수, 영양성분 칩(숨김 여부), 많이 만드는 브랜드 8, 판매처,
+     * 원재료 칸(그 범위에 띄울 칩만 화면 순서로 — 빈 배열이면 원재료 탭을 숨긴다).
+     */
+    public record FilterSheetResponse(long count, List<NutrientChip> nutrients, Brands brands, List<SellerCount> sellers,
+                                      List<IngredientSection> ingredients) {}
 
     /** GET /rankings/brands — 브랜드 더 보기(「제조 ○○」 포함, 가나다순). */
     public record BrandListResponse(long total, List<BrandItem> items) {}
