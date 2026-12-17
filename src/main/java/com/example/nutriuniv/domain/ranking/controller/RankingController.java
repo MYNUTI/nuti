@@ -28,7 +28,7 @@ import java.util.List;
 public class RankingController {
 
     private static final String FILTER_DOC = " 필터: brands(브랜드 줄 이름, 「제조 ○○」 포함) · nutrients(LOW_SUGAR·ZERO_SUGAR·LOW_CALORIE·ZERO_CALORIE·HIGH_PROTEIN·LOW_FAT) · "
-            + "sellers(COUPANG·CU·GS25·SEVEN_ELEVEN·EMART24·OLIVE_YOUNG·KURLY — 지금 자료가 있는 곳은 COUPANG 뿐) · "
+            + "sellers(COUPANG·CU·GS25·SEVEN_ELEVEN·EMART24·OLIVE_YOUNG·KURLY — 지금 자료가 있는 곳은 COUPANG · OLIVE_YOUNG · KURLY) · "
             + "ingredients(원재료 칩 코드 — 필터 시트 ingredients 에 온 것만). 탭끼리 AND, 탭 안 OR. 여러 값은 이름을 되풀이해 보냅니다(brands=A&brands=B).";
     private static final String INGREDIENTS_DOC = "원재료 칩 코드 — 「무○○」(NO_…)끼리는 고른 원료가 하나도 없는 제품(AND), "
             + "감미료 「포함」 줄(STEVIA·ALLULOSE·XYLITOL) 안 · 단백질 종류(WHEY·WPI·SOY_PROTEIN·MILK_PROTEIN·PEA_PROTEIN) 안은 OR, 줄 · 칸끼리 AND. "
