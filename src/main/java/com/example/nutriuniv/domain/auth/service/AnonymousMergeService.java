@@ -6,6 +6,7 @@ import com.example.nutriuniv.domain.consent.repository.AnonymousUserRepository;
 import com.example.nutriuniv.domain.goal.entity.UserGoal;
 import com.example.nutriuniv.domain.goal.repository.UserGoalRepository;
 import com.example.nutriuniv.domain.history.repository.ViewHistoryRepository;
+import com.example.nutriuniv.domain.push.repository.PushSubscriptionRepository;
 import com.example.nutriuniv.domain.report.repository.ProductReportRepository;
 import com.example.nutriuniv.domain.saved.entity.SavedProduct;
 import com.example.nutriuniv.domain.saved.repository.SavedProductRepository;
@@ -24,7 +25,7 @@ import java.util.Optional;
  *   <li>기기 ID 는 기기가 만든 값이라 서버에 등록돼 있지 않아도 그 ID 소유의 기록을 그대로 옮긴다</li>
  *   <li>저장: 계정에 같은 제품이 있으면 건너뛰고(기기 행 삭제) 없으면 계정으로 이관</li>
  *   <li>목표: 「목표 계정 저장」에 동의한 계정이고 계정에 목표가 없을 때만 이관. 동의가 없으면 서버의 기기 목표 행을 지운다(목표는 기기에만)</li>
- *   <li>분석 요청 · 제보 · 최근 본 제품: 기록 전체를 계정으로</li>
+ *   <li>분석 요청 · 제보 · 최근 본 제품 · 웹 푸시 구독: 기록 전체를 계정으로(구독은 병합 건수에 세지 않는다)</li>
  *   <li>옮긴 뒤 기기·계정 연결을 anonymous_users 에 남긴다(같은 기기면 마지막 계정으로 덮음)</li>
  * </ul>
  * 이미 옮긴 기기 ID 로 다시 로그인하면, 그 사이 새로 쌓인 기록만 남아 있으므로 그것만 옮겨진다.
@@ -40,6 +41,7 @@ public class AnonymousMergeService {
     private final AnalysisRequestEventRepository analysisRequestEventRepository;
     private final ViewHistoryRepository viewHistoryRepository;
     private final ProductReportRepository productReportRepository;
+    private final PushSubscriptionRepository pushSubscriptionRepository;
 
     public record MergeResult(int savedProducts, int goals, int contributions, int history, int reports) {
         public static final MergeResult NONE = new MergeResult(0, 0, 0, 0, 0);
@@ -92,6 +94,7 @@ public class AnonymousMergeService {
         // 4) 최근 본 제품 · 제보
         int history = viewHistoryRepository.transferToUser(anonymousId, userId);
         int reports = productReportRepository.transferToUser(anonymousId, userId);
+        pushSubscriptionRepository.transferToUser(anonymousId, userId);   // 분석 요청이 계정으로 옮겨지므로 알림 받을 곳도 같이
 
         // 5) 기기·계정 연결 기록
         anonymousUserRepository.findByAnonymousId(anonymousId).ifPresentOrElse(

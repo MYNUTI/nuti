@@ -40,6 +40,9 @@ jobs:
           naver.client-secret=$NAVER_CLIENT_SECRET
           naver.redirect-uri=$NAVER_REDIRECT_URI
           app.frontend-url=$APP_FRONTEND_URL
+          webpush.public-key=$VAPID_PUBLIC_KEY
+          webpush.private-key=$VAPID_PRIVATE_KEY
+          webpush.subject=$VAPID_SUBJECT
           server.forward-headers-strategy=framework
           # 2차부터 v2 스키마 사용(기존 public 테이블은 보존) — db/manual/09_schema_v2.sql
           # JPA 쿼리·테이블 생성은 default_schema, 네이티브 SQL 은 search_path 로 v2 를 본다. public 은 pg_trgm 함수(similarity) 때문에 둔다
@@ -64,6 +67,9 @@ jobs:
           NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
           NAVER_REDIRECT_URI: ${{ secrets.NAVER_REDIRECT_URI }}
           APP_FRONTEND_URL: ${{ secrets.APP_FRONTEND_URL }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
