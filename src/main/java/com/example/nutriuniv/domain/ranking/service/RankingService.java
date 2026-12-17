@@ -10,6 +10,8 @@ import com.example.nutriuniv.domain.category.repository.CategoryRepository;
 import com.example.nutriuniv.domain.consent.service.OwnerResolver;
 import com.example.nutriuniv.domain.goal.entity.GoalType;
 import com.example.nutriuniv.domain.grade.calc.EerBand;
+import com.example.nutriuniv.domain.ingredient.enums.IngredientChip;
+import com.example.nutriuniv.domain.ingredient.service.IngredientFlagService;
 import com.example.nutriuniv.domain.product.dto.ProductCard;
 import com.example.nutriuniv.domain.product.enums.FilterChip;
 import com.example.nutriuniv.domain.product.enums.ListSort;
@@ -40,7 +42,7 @@ import java.util.Map;
  *   <li>칩(중분류 · 합산 칩)은 분석 완료 300개 이상일 때만 연다. 대분류 15개는 늘 보인다</li>
  *   <li>숨긴 대분류 「기타」와 그 중분류는 어디에도 보이지 않는다(DATA_005). 그 제품은 순위 대상도 아니다(ProductListQuery)</li>
  *   <li>탭 순서: 그 칩에 보이는 제품(소속 + 같이 보이는 제품)이 많은 순, 같으면 시드 순서</li>
- *   <li>필터: 판매처 · 브랜드 · 영양성분 탭끼리 AND, 탭 안 값끼리 OR</li>
+ *   <li>필터: 판매처 · 브랜드 · 영양성분 · 원재료 탭끼리 AND, 탭 안 값끼리 OR. 원재료 「무○○」끼리는 AND(ProductListQuery.ingredientSql)</li>
  *   <li>목표는 요청으로만 받는다(저장 · 기록하지 않음). 없으면 감량</li>
  *   <li>정렬을 고르지 않으면 점수 높은 순(ListSort.RANKING_DEFAULT). 응답에 정렬 규칙 판(sortVersion) · 새벽 계산 판(snapshotId)을 같이 준다</li>
  *   <li>인기순은 바꾸는 날 전에는 {@link #POPULAR_REFRESH_MINUTES}분마다, 바꾸는 날부터는 새벽 계산 판이 바뀔 때 다시 센다. 추천순은 사람마다 달라 캐시에 두지 않는다</li>
@@ -65,6 +67,7 @@ public class RankingService {
     private final ProductCardService cardService;
     private final OwnerResolver ownerResolver;
     private final SortContextResolver sortContextResolver;
+    private final IngredientFlagService ingredientFlags;
 
     /** 목록 · 대분류 전체 · 필터 시트 결과(id · 개수) — 칩 통계가 다시 세질 때까지 든다. */
     private final RankingCache cache = new RankingCache();
@@ -334,7 +337,35 @@ public class RankingService {
         for (Seller s : Seller.values()) {
             sellers.add(new SellerCount(s.name(), s.label(), counts.sellers().getOrDefault(s, 0L), s.available()));
         }
-        return new FilterSheetResponse(counts.matched(), nutrients, new Brands(top, brands.size()), sellers);
+        return new FilterSheetResponse(counts.matched(), nutrients, new Brands(top, brands.size()), sellers,
+                ingredientSections(ingredientChips(code)));
+    }
+
+    /** 그 범위에 띄울 원재료 칩(화면 순서) — 칩 코드면 그 칩, 대분류 코드면 대분류 전체, 없으면 첫 화면. 판정 전이면 빈 목록. */
+    private List<IngredientFlagService.Shown> ingredientChips(String code) {
+        IngredientFlagService.Index index = ingredientFlags.index();
+        if (code == null || code.isBlank()) return index.all();
+        Category c = tree().byCode(code.trim());
+        if (c == null) return List.of();
+        return c.getParent() == null ? index.major(c.getId()) : index.chip(c.getId());
+    }
+
+    /** 칸 → 줄 → 칩. 띄울 칩이 없는 줄 · 칸은 빼고, 다 빠지면 빈 목록(프론트가 원재료 탭과 2-2 칩 「원재료」를 숨긴다). */
+    static List<IngredientSection> ingredientSections(List<IngredientFlagService.Shown> shown) {
+        Map<IngredientChip.Section, Map<IngredientChip.Row, List<IngredientChipItem>>> grouped = new java.util.EnumMap<>(IngredientChip.Section.class);
+        for (IngredientFlagService.Shown s : shown) {
+            IngredientChip c = s.chip();
+            grouped.computeIfAbsent(c.section(), k -> new java.util.EnumMap<>(IngredientChip.Row.class))
+                    .computeIfAbsent(c.row(), k -> new ArrayList<>())
+                    .add(new IngredientChipItem(c.name(), c.label(), c.rule()));
+        }
+        List<IngredientSection> out = new ArrayList<>();
+        grouped.forEach((section, rows) -> {
+            List<IngredientRow> rs = new ArrayList<>();
+            rows.forEach((row, chips) -> rs.add(new IngredientRow(row.name(), row.label(), List.copyOf(chips))));
+            out.add(new IngredientSection(section.name(), section.label(), List.copyOf(rs)));
+        });
+        return out;
     }
 
     private List<ProductListQuery.BrandCount> brandCounts(String key, Scope scope) {
@@ -356,10 +387,16 @@ public class RankingService {
     // ── 요청 파라미터 ──────────────────────────────────────────────────────────────
 
     public static Filters filters(List<String> brands, List<String> nutrients, List<String> sellers) {
+        return filters(brands, nutrients, sellers, null);
+    }
+
+    /** 원재료는 같은 칩을 여러 번 보내도 한 번. 순서를 맞춰 캐시 키가 고른 순서에 따라 갈리지 않게 한다. */
+    public static Filters filters(List<String> brands, List<String> nutrients, List<String> sellers, List<String> ingredients) {
         return new Filters(
                 brands == null ? List.of() : brands.stream().map(String::trim).filter(s -> !s.isEmpty()).distinct().toList(),
                 nutrients == null ? List.of() : nutrients.stream().filter(s -> !s.isBlank()).map(FilterChip::from).distinct().toList(),
-                sellers == null ? List.of() : sellers.stream().filter(s -> !s.isBlank()).map(Seller::from).distinct().toList());
+                sellers == null ? List.of() : sellers.stream().filter(s -> !s.isBlank()).map(Seller::from).distinct().toList(),
+                ingredients == null ? List.of() : ingredients.stream().filter(s -> !s.isBlank()).map(IngredientChip::from).distinct().sorted().toList());
     }
 
     // ── 내부 ─────────────────────────────────────────────────────────────────────
