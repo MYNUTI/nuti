@@ -5,7 +5,11 @@ import com.example.nutriuniv.common.exception.ErrorCode;
 
 /**
  * 판매처 7곳 (v3 SRCH_008 · SRCH_006) — 필터 탭과 홈 「판매처별로 보기」가 같은 목록 · 순서.
- * 지금 붙일 수 있는 자료는 쿠팡 상품 연결뿐이다. 편의점 · 올리브영 · 컬리는 판매처 자료가 들어오면 sql 을 바꾼다(그 전까지 0개).
+ * <ul>
+ *   <li>쿠팡: 쿠팡 상품 연결로 지금 살 수 있는 제품</li>
+ *   <li>올리브영 · 컬리: 그 판매처에서 수집한 제품(products.source) — 다른 출처로 들어온 같은 제품은 들지 않는다</li>
+ *   <li>편의점 4곳: 판매처 자료가 들어오면 sql 을 바꾼다(그 전까지 0개)</li>
+ * </ul>
  */
 public enum Seller {
     COUPANG("쿠팡", true),
@@ -13,8 +17,8 @@ public enum Seller {
     GS25("GS25", false),
     SEVEN_ELEVEN("세븐일레븐", false),
     EMART24("이마트24", false),
-    OLIVE_YOUNG("올리브영", false),
-    KURLY("컬리", false);
+    OLIVE_YOUNG("올리브영", true),
+    KURLY("컬리", true);
 
     private final String label;
     private final boolean available;
@@ -33,9 +37,18 @@ public enum Seller {
     public static final String COUPANG_ON_SALE = "(cl.link_status = 'LINKED' AND COALESCE(cl.affiliate_url, '') <> ''"
             + " AND COALESCE(cl.missed_refreshes, 0) < " + com.example.nutriuniv.domain.coupang.entity.CoupangLink.SALE_UNKNOWN_AFTER + ")";
 
-    /** WHERE 조각 (별칭 cl = coupang_links). */
+    /** 수집 출처(products.source) 값 — 적재 CSV 의 source 열 그대로. */
+    static final String SOURCE_OLIVE_YOUNG = "oliveyoung";
+    static final String SOURCE_KURLY = "kurly";
+
+    /** WHERE 조각 (별칭 p = products · cl = coupang_links). */
     public String sql() {
-        return this == COUPANG ? COUPANG_ON_SALE : "FALSE";
+        return switch (this) {
+            case COUPANG -> COUPANG_ON_SALE;
+            case OLIVE_YOUNG -> "p.source = '" + SOURCE_OLIVE_YOUNG + "'";
+            case KURLY -> "p.source = '" + SOURCE_KURLY + "'";
+            default -> "FALSE";
+        };
     }
 
     public static Seller from(String raw) {
