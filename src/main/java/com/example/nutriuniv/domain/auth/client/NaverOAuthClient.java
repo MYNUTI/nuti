@@ -32,18 +32,24 @@ public class NaverOAuthClient implements OAuthClient {
         return OAuthProvider.NAVER;
     }
 
-    /**
-     * 네이버 인가 코드 → access token 교환
-     * POST https://nid.naver.com/oauth2.0/token
-     */
     @Override
     public String getAccessToken(String code) {
+        return getAccessToken(code, null);
+    }
+
+    /**
+     * 네이버 인가 코드 → access token 교환
+     * POST https://nid.naver.com/oauth2.0/token — 명세상 인가 요청에 쓴 state 를 같이 보낸다(없으면 빼고 보낸다).
+     */
+    @Override
+    public String getAccessToken(String code, String state) {
         MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("grant_type", "authorization_code");
         params.add("client_id", clientId);
         params.add("client_secret", clientSecret);
         params.add("redirect_uri", redirectUri);
         params.add("code", code);
+        if (state != null && !state.isBlank()) params.add("state", state);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);

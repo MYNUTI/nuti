@@ -72,7 +72,7 @@ public class AuthService {
         }
 
         OAuthClient client = oAuthClientFactory.getClient(request.getProvider());   // 지원 안 하는 provider → 400
-        String providerAccessToken = client.getAccessToken(request.getCode());       // 토큰 교환 실패 → 401 LOGIN_FAILED
+        String providerAccessToken = client.getAccessToken(request.getCode(), request.getState());   // 토큰 교환 실패 → 401 LOGIN_FAILED
         OAuthUserInfo userInfo = client.getUserInfo(providerAccessToken);            // 유저 조회 실패 → 401 LOGIN_FAILED
         String provider = client.getProvider().lowerName();
 

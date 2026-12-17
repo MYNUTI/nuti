@@ -16,6 +16,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Tag(name = "Auth", description = "인증 API")
 @RestController
@@ -28,33 +32,64 @@ public class AuthController {
     @Value("${app.frontend-url}")
     private String frontendUrl;
 
-    // 소셜 콘솔에 등록된 redirect-uri 와 1:1 — 경로 변경 불가. 토큰 교환은 하지 않고 code 만 프론트로 전달.
+    /*
+     * 소셜 콘솔에 등록된 redirect-uri 와 1:1 — 경로 변경 불가. 토큰 교환은 하지 않고 받은 값을 프론트로 넘긴다.
+     * state 를 그대로 넘겨 프론트가 「이 브라우저에서 시작한 로그인」인지 확인하게 한다(로그인 CSRF 방어).
+     * 사용자가 동의 화면에서 취소하면 code 없이 error 만 온다 — 그대로 넘겨 프론트가 처리한다.
+     */
 
-    @Operation(summary = "구글 OAuth 콜백")
+    private static final String CALLBACK_DOC = "소셜이 돌려준 code · state 를 프론트(app.frontend-url)로 넘깁니다(?code=…&state=…&provider=…). "
+            + "취소 · 실패면 code 대신 error · error_description 을 넘깁니다. state 검증은 프론트가 합니다.";
+
+    @Operation(summary = "구글 OAuth 콜백", description = CALLBACK_DOC)
     @GetMapping("/oauth/google")
-    public ResponseEntity<Void> googleCallback(@RequestParam String code) {
-        String redirectUrl = frontendUrl + "?code=" + code + "&provider=GOOGLE";
-        return ResponseEntity.status(HttpStatus.FOUND)
-                .location(URI.create(redirectUrl))
-                .build();
+    public ResponseEntity<Void> googleCallback(@RequestParam(required = false) String code,
+                                               @RequestParam(required = false) String state,
+                                               @RequestParam(required = false) String error,
+                                               @RequestParam(value = "error_description", required = false) String errorDescription) {
+        return redirect(callbackUrl(frontendUrl, "GOOGLE", code, state, error, errorDescription));
     }
 
-    @Operation(summary = "카카오 OAuth 콜백")
+    @Operation(summary = "카카오 OAuth 콜백", description = CALLBACK_DOC)
     @GetMapping("/oauth/kakao")
-    public ResponseEntity<Void> kakaoCallback(@RequestParam String code) {
-        String redirectUrl = frontendUrl + "?code=" + code + "&provider=KAKAO";
-        return ResponseEntity.status(HttpStatus.FOUND)
-                .location(URI.create(redirectUrl))
-                .build();
+    public ResponseEntity<Void> kakaoCallback(@RequestParam(required = false) String code,
+                                              @RequestParam(required = false) String state,
+                                              @RequestParam(required = false) String error,
+                                              @RequestParam(value = "error_description", required = false) String errorDescription) {
+        return redirect(callbackUrl(frontendUrl, "KAKAO", code, state, error, errorDescription));
     }
 
-    @Operation(summary = "네이버 OAuth 콜백")
+    @Operation(summary = "네이버 OAuth 콜백", description = CALLBACK_DOC)
     @GetMapping("/oauth/naver")
-    public ResponseEntity<Void> naverCallback(@RequestParam String code) {
-        String redirectUrl = frontendUrl + "?code=" + code + "&provider=NAVER";
-        return ResponseEntity.status(HttpStatus.FOUND)
-                .location(URI.create(redirectUrl))
-                .build();
+    public ResponseEntity<Void> naverCallback(@RequestParam(required = false) String code,
+                                              @RequestParam(required = false) String state,
+                                              @RequestParam(required = false) String error,
+                                              @RequestParam(value = "error_description", required = false) String errorDescription) {
+        return redirect(callbackUrl(frontendUrl, "NAVER", code, state, error, errorDescription));
+    }
+
+    private static ResponseEntity<Void> redirect(String url) {
+        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(url)).build();
+    }
+
+    /**
+     * 프론트로 넘길 주소 — 값은 모두 URL 인코딩한다. code 가 있으면 code · state, 없으면 error(없으면 invalid_request) · error_description.
+     * state 는 둘 다에 붙인다(취소여도 프론트가 저장해 둔 state 를 지울 수 있게).
+     */
+    static String callbackUrl(String frontendUrl, String provider, String code, String state, String error, String errorDescription) {
+        Map<String, String> q = new LinkedHashMap<>();
+        if (code != null && !code.isBlank()) {
+            q.put("code", code);
+        } else {
+            q.put("error", error == null || error.isBlank() ? "invalid_request" : error);
+            if (errorDescription != null && !errorDescription.isBlank()) q.put("error_description", errorDescription);
+        }
+        if (state != null && !state.isBlank()) q.put("state", state);
+        q.put("provider", provider);
+        StringBuilder url = new StringBuilder(frontendUrl).append(frontendUrl.contains("?") ? '&' : '?');
+        q.forEach((k, v) -> url.append(k).append('=').append(URLEncoder.encode(v, StandardCharsets.UTF_8)).append('&'));
+        url.setLength(url.length() - 1);
+        return url.toString();
     }
 
     // POST /auth/oauth
@@ -62,7 +97,8 @@ public class AuthController {
             description = "가입한 계정이면 토큰을 주고, X-Anonymous-Id(기기 ID) 기록(즐겨찾기·최근 본 제품·분석 요청·제보, 동의했으면 목표)을 계정으로 옮겨 " +
                     "mergedRecordCount·merged(종류별)를 돌려줍니다. 같은 제품 즐겨찾기는 하나로 합칩니다. 옮기다 실패해도 로그인은 끝납니다(다음 로그인 때 다시). " +
                     "처음 로그인한 계정이면 계정을 만들지 않고 signupRequired=true · signupToken(30분) · signupProfile 만 줍니다 — " +
-                    "가입 동의 화면을 거쳐 POST /auth/signup 으로 가입합니다. 토큰 교환·유저 조회 실패 401 LOGIN_FAILED, 지원하지 않는 provider 400.")
+                    "가입 동의 화면을 거쳐 POST /auth/signup 으로 가입합니다. 토큰 교환·유저 조회 실패 401 LOGIN_FAILED, 지원하지 않는 provider 400. " +
+                    "state 는 선택 — 콜백에서 받은 값을 그대로 보내면 네이버 토큰 교환에 같이 씁니다(검증은 프론트).")
     @PostMapping("/oauth")
     public ResponseEntity<CommonResponse<TokenResponse>> login(Actor actor, @RequestBody OAuthLoginRequest request) {
         return ResponseEntity.ok(CommonResponse.success(authService.login(request, actor)));
