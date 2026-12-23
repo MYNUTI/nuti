@@ -23,6 +23,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import java.util.Optional;
 /**
  * 제품 저장 (기능명세서 7.1) — 구 LikeService 개조.
  * 바뀐 규칙: 익명 소유 지원(user XOR anonymous), 재저장·미존재 해제 모두 200 멱등, 상한 200(409), 기기 ID 없음 400 ANONYMOUS_ID_REQUIRED(동의는 필요 없음).
+ * 되돌리기(restore=true)로 다시 저장하면 저장 시각을 풀기 전 값으로 되돌려 원래 자리에 둔다(COMP_006 · 12-18).
  */
 @Service
 @RequiredArgsConstructor
@@ -43,6 +45,7 @@ public class SavedProductService {
     private final ProductRepository productRepository;
     private final OwnerResolver ownerResolver;
     private final ProductCardService cardService;
+    private final RecentlyUnsaved recentlyUnsaved;
 
     // ── GET /me/saved-products ───────────────────────────────────────────────────────
 
@@ -75,7 +78,7 @@ public class SavedProductService {
     // ── POST /me/saved-products/{productId} ──────────────────────────────────────────
 
     @Transactional
-    public SaveResultResponse save(Actor actor, Long productId) {
+    public SaveResultResponse save(Actor actor, Long productId, boolean restore) {
         Owner owner = ownerResolver.resolve(actor);                        // 기기 ID 없음 → 400
         Product product = productRepository.findById(productId)
                 .filter(Product::isActive)
@@ -88,7 +91,9 @@ public class SavedProductService {
         if (current >= MAX_SAVED) {
             throw new CustomException(ErrorCode.SAVE_LIMIT_EXCEEDED);
         }
-        savedProductRepository.save(SavedProduct.create(owner, product));
+        LocalDateTime savedAt = (restore ? recentlyUnsaved.take(owner, productId) : Optional.<LocalDateTime>empty())
+                .orElseGet(LocalDateTime::now);                            // 10분이 지났거나 기록이 없으면 맨 앞
+        savedProductRepository.save(SavedProduct.create(owner, product, savedAt));
         return SaveResultResponse.saved(current + 1);
     }
 
@@ -97,7 +102,10 @@ public class SavedProductService {
     @Transactional
     public SaveResultResponse remove(Actor actor, Long productId) {
         Owner owner = ownerResolver.resolve(actor);
-        find(owner, productId).ifPresent(savedProductRepository::delete);   // 없는 것 지워도 200 멱등
+        find(owner, productId).ifPresent(s -> {                                 // 없는 것 지워도 200 멱등
+            recentlyUnsaved.remember(owner, productId, s.getCreatedAt());    // 되돌리기용 원래 저장 시각
+            savedProductRepository.delete(s);
+        });
         return SaveResultResponse.removed();
     }
 

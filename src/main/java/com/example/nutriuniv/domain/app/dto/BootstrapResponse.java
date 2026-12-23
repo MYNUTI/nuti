@@ -19,7 +19,8 @@ public class BootstrapResponse {
     @JsonProperty("isLoggedIn")            // Lombok boolean getter(isLoggedIn) 를 Jackson 이 'loggedIn' 으로 줄이는 것 방지
     private boolean loggedIn;
 
-    private boolean goalAccountConsented;   // 「목표 계정 저장」
+    @Schema(deprecated = true, description = "옛 「목표 계정 저장」 동의 자리. 12-18 동의가 없어져 지금은 isLoggedIn 과 같다. 곧 뺍니다.")
+    private boolean goalAccountConsented;
     private boolean bodyProfileConsented;   // 「몸 정보 수집·이용」
     private boolean marketingConsented;     // 「광고성 정보 수신」
 

@@ -4,8 +4,6 @@ import com.example.nutriuniv.common.exception.CustomException;
 import com.example.nutriuniv.common.exception.ErrorCode;
 import com.example.nutriuniv.common.security.Actor;
 import com.example.nutriuniv.common.security.Owner;
-import com.example.nutriuniv.domain.consent.entity.ConsentItemCode;
-import com.example.nutriuniv.domain.consent.service.ConsentReader;
 import com.example.nutriuniv.domain.consent.service.OwnerResolver;
 import com.example.nutriuniv.domain.goal.dto.GoalResponse;
 import com.example.nutriuniv.domain.goal.dto.GoalUpdateRequest;
@@ -28,15 +26,14 @@ import java.util.Optional;
 /**
  * 목표 조회·설정 (기능명세서 2.4).
  *
- * <p>v3(ONB_004 · ONB_009 · ACCT_002): 목표는 기기에 둔다. 계정에 저장하는 것은 「목표 계정 저장」에 동의한 로그인 계정뿐이다.
- * 동의 여부는 ConsentReader 로 본다(ConsentService 가 철회 때 clearSavedGoal() 을 부르므로 순환을 피한다).
+ * <p>v3(ONB_004 · ONB_009 · ACCT_002): 로그인 전 목표는 기기에 둔다. 로그인한 사람은 동의 없이 목표를 계정에 저장한다
+ * (12-18 「목표 계정 저장」 동의 없앰 — 고른 목표는 필수 PRIVACY 에 들어간다).
  */
 @Service
 @RequiredArgsConstructor
 public class GoalService {
 
     private final UserGoalRepository userGoalRepository;
-    private final ConsentReader consentReader;
     private final OwnerResolver ownerResolver;
     private final GradeLookupService gradeLookupService;
     private final KcalBandResolver kcalBandResolver;
@@ -52,7 +49,7 @@ public class GoalService {
         return GoalResponse.builder()
                 .goal(goal.name())
                 .label(goal.label())
-                .goalAccountConsented(consentReader.isAgreed(owner, ConsentItemCode.GOAL_ACCOUNT))
+                .goalAccountConsented(owner != null && owner.isUser())   // 12-18 동의가 없어져 로그인했으면 늘 계정에 저장
                 .appliedAt(saved.map(UserGoal::getAppliedAt).orElse(null))
                 .build();
     }
@@ -61,7 +58,7 @@ public class GoalService {
 
     @Transactional
     public GoalUpdateResponse setGoal(Actor actor, GoalUpdateRequest request) {
-        Owner owner = requireGoalConsent(actor);                    // 로그인 401 · 동의 403
+        Owner owner = requireLoggedIn(actor);                       // 로그인 401 (목표 저장 동의는 12-18 에 없어짐)
         GoalType goal = GoalType.from(request.getGoal());          // 허용값 외 → 400
 
         GoalType before = find(owner).map(UserGoal::getGoal).orElse(GoalType.DEFAULT);
@@ -78,7 +75,7 @@ public class GoalService {
                 .build();
     }
 
-    /** 계정에 목표 저장 — 「목표 계정 저장」 동의는 호출부가 확인한다(설정 화면 · 가입 · 동의 다시 켜기). */
+    /** 계정(또는 기기)에 목표 저장 — 설정 화면 · 가입 · 로그인 병합. 동의는 필요 없다(12-18 ONB_009). */
     @Transactional
     public UserGoal changeGoal(Owner owner, GoalType goal) {
         UserGoal ug = find(owner).orElse(null);
@@ -87,12 +84,6 @@ public class GoalService {
         }
         ug.change(goal);
         return ug;
-    }
-
-    /** 「목표 계정 저장」 철회 · 계정 삭제 때 계정 목표를 지운다 — 기기 목표는 기기에 남는다. */
-    @Transactional
-    public void clearSavedGoal(Owner owner) {
-        find(owner).ifPresent(userGoalRepository::delete);
     }
 
     /** 다른 도메인(bootstrap)에서 쓰는 현재 목표. 미설정·기기 ID 없음은 감량(DEFAULT). */
@@ -109,16 +100,12 @@ public class GoalService {
                 : userGoalRepository.findByAnonymousId(owner.anonymousId());
     }
 
-    /** 목표를 계정에 저장할 수 있는 주체 — 로그인(401) + 「목표 계정 저장」 동의(403 GOAL_CONSENT_REQUIRED). */
-    public Owner requireGoalConsent(Actor actor) {
+    /** 목표를 계정에 저장할 수 있는 주체 — 로그인한 사람(401). 동의는 묻지 않는다(12-18 ONB_009). */
+    public static Owner requireLoggedIn(Actor actor) {
         if (!actor.isLoggedIn()) {
             throw new CustomException(ErrorCode.UNAUTHORIZED);
         }
-        Owner owner = Owner.ofUser(actor.userId());
-        if (!consentReader.isAgreed(owner, ConsentItemCode.GOAL_ACCOUNT)) {
-            throw new CustomException(ErrorCode.GOAL_CONSENT_REQUIRED);
-        }
-        return owner;
+        return Owner.ofUser(actor.userId());
     }
 
     /**

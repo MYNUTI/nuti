@@ -12,7 +12,7 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * 동의 상태 읽기 — 목표 · 몸 정보 · 병합처럼 동의를 확인만 하는 곳이 쓴다(ConsentService 와의 순환을 피하려고 따로 둔다).
+ * 동의 상태 읽기 — 몸 정보 · bootstrap 처럼 동의를 확인만 하는 곳이 쓴다(ConsentService 와의 순환을 피하려고 따로 둔다).
  * 기기 ID 소유자는 동의가 없으므로 늘 false.
  */
 @Service

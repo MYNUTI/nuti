@@ -23,8 +23,9 @@ public class MetaController {
     private final ConsentService consentService;
 
     @Operation(summary = "가입 동의 항목 (v3 ACCT_004)",
-            description = "항목 6개 — 필수 AGE_14·TERMS·PRIVACY, 선택 GOAL_ACCOUNT·BODY_PROFILE·MARKETING — 와 지금 약관·처리방침 판. " +
-                    "「전체 동의」는 필수 3개와 MARKETING 만 켜고, GOAL_ACCOUNT·BODY_PROFILE 은 안내 시트에서 「동의하기」를 눌러야 켭니다(클라이언트).")
+            description = "항목 5개 — 필수 AGE_14·TERMS·PRIVACY, 선택 BODY_PROFILE·MARKETING — 와 지금 약관·처리방침 판. " +
+                    "「전체 동의」는 필수 3개와 MARKETING 만 켜고, BODY_PROFILE 은 안내 시트에서 「동의하기」를 눌러야 켭니다(클라이언트). " +
+                    "목표 저장(GOAL_ACCOUNT)은 12-18 에 빠졌습니다 — 고른 목표는 필수 PRIVACY 에 들어갑니다.")
     @GetMapping("/meta/consent-items")
     public ResponseEntity<CommonResponse<ConsentItemsResponse>> consentItems() {
         return ResponseEntity.ok(CommonResponse.success(consentService.items()));

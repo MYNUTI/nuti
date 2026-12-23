@@ -6,8 +6,6 @@ import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.springframework.data.annotation.CreatedDate;
-import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.LocalDateTime;
 
@@ -24,7 +22,6 @@ import java.time.LocalDateTime;
         indexes = @Index(name = "idx_user_favorites_anon", columnList = "anonymous_id"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@EntityListeners(AuditingEntityListener.class)
 public class SavedProduct {
 
     @Id
@@ -42,15 +39,21 @@ public class SavedProduct {
     @JoinColumn(name = "product_id", nullable = false)
     private Product product;
 
-    @CreatedDate
+    // 저장 시각 = 목록 순서. 「되돌리기」로 다시 저장하면 풀기 전 값을 넣으므로 감사(@CreatedDate) 대신 직접 채운다(COMP_006)
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     public static SavedProduct create(Owner owner, Product product) {
+        return create(owner, product, LocalDateTime.now());
+    }
+
+    /** savedAt: 저장 시각 — 되돌리기면 풀기 전 값. */
+    public static SavedProduct create(Owner owner, Product product, LocalDateTime savedAt) {
         SavedProduct s = new SavedProduct();
         s.userId = owner.userId();
         s.anonymousId = owner.anonymousId();
         s.product = product;
+        s.createdAt = savedAt;
         return s;
     }
 

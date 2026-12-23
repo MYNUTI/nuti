@@ -8,7 +8,8 @@ import com.example.nutriuniv.domain.grade.calc.NutrientEvaluator.Fact;
  * 검색 · 랭킹 정렬 6가지 (v3 SRCH_001 · SRCH_007 · 정렬 명세 12-07) — 두 화면이 같은 목록 · 같은 순서.
  * <ul>
  *   <li>같은 점수면 이름순. 등급 없음은 맨 뒤</li>
- *   <li>영양소 정렬은 100g(음료 100mL)당 값. 그 값이 없거나 등급이 없으면 맨 뒤, 값이 같으면 점수 → 이름순</li>
+ *   <li>영양소 정렬은 100g(음료 100mL)당 값. 그 값이 없거나 등급이 없으면 맨 뒤, 값이 같으면 점수 → 이름순.
+ *       점수를 매기지 않는 카테고리(점수 제외)는 등급이 없어도 다른 카드처럼 값 순서에 둔다(12-19 · SRCH_001)</li>
  *   <li>추천순 · 인기순(바꾸는 날부터)의 묶음: ① 이름 전체 일치 한 칸(검색 pinned · 여기 밖) ② 점수 있고 판매 중
  *       ③ 단종 · 생산 중단(2-4 검색에만 — 랭킹은 처음부터 뺀다) ④ 등급 없음 · 점수 제외 — 이름순, 제품 번호 순</li>
  *   <li>추천순: 추천 값 = 목표 점수/100 × {@link #W_GOAL} + 내 기록 × {@link #W_MINE} + 인기 × {@link #W_POP} (셋 다 0~1).
@@ -56,8 +57,10 @@ public enum ListSort {
             + "- **POPULAR** 인기순 — 바꾸는 날 전에는 쿠팡에서 살 수 있는 제품 먼저 · 점수 높은 순. "
             + "바꾸는 날(행동 기록이 쌓이기 시작한 날 + 28일)부터는 최근 30일 인기 행동 합 순, 판매 중 → 단종 · 생산 중단(검색만) → 점수 없음 묶음 순서가 먼저\n"
             + "- **CALORIES_LOW** 칼로리 낮은 순 · **PROTEIN_HIGH** 단백질 많은 순 · **SUGAR_LOW** 당류 적은 순 — "
-            + "100g(음료 100mL)당 값 기준. 카드 sortValue.text 에 「100g당 단백질 21g」처럼 옴(이 세 정렬에서만 — 카드 태그 자리에 tags 대신 이 값 하나)\n\n"
-            + "점수 없는 제품과 정렬할 값이 없는 제품은 늘 맨 뒤. 이 밖의 값은 400 INVALID_QUERY_PARAM.";
+            + "100g(음료 100mL)당 값 기준. 카드 sortValue.text 에 「100g당 단백질 21g」처럼 옴(이 세 정렬에서만). "
+            + "카드 태그 첫 줄은 이 값, 둘째 줄은 원래 tags 를 한 줄에 들어가는 만큼(줄일 때는 GOOD 부터 빼고 BAD 는 남김 · 12-18). "
+            + "점수를 매기지 않는 카테고리 카드(state=SCORE_EXCLUDED)도 sortValue 가 오고 값 순서에 섞임 — 둘째 줄은 「점수를 매기지 않아요」(12-19)\n\n"
+            + "점수 없는 제품과 정렬할 값이 없는 제품은 늘 맨 뒤(영양소 정렬에서 점수 제외 카드는 예외). 이 밖의 값은 400 INVALID_QUERY_PARAM.";
 
     /** 이어 받기 파라미터 설명 — 검색 · 랭킹이 같이 쓴다(프론트용). */
     public static final String SNAPSHOT_DOC = "다음 페이지(page ≥ 1)를 받을 때 첫 페이지 응답의 snapshotId 를 그대로. "
@@ -67,6 +70,9 @@ public enum ListSort {
 
     /** 추천순 · 인기순(바꾸는 날부터) 묶음 — 0 판매 중 점수 있음 · 1 단종 · 생산 중단 · 2 점수 없음. */
     public static final String GROUP = "(CASE WHEN p.is_discontinued THEN 1 WHEN pg.score IS NULL THEN 2 ELSE 0 END)";
+
+    /** 점수를 매기지 않는 카테고리 제품인가 — 영양소 정렬에서 값 순서에 끼운다(12-19 · SRCH_001). */
+    static final String SCORE_EXCLUDED = "EXISTS (SELECT 1 FROM categories xc WHERE xc.id = p.category_id AND xc.is_score_excluded)";
 
     /** 인기 행동 합 (계산 판이 없거나 3명 미만이면 0). */
     static final String POP_SUM = "COALESCE(sp.action_sum, 0)";
@@ -126,7 +132,9 @@ public enum ListSort {
             case RECOMMENDED -> GROUP + ", " + REC_VALUE + " DESC NULLS LAST, pg.score DESC NULLS LAST, p.name, p.id";
             default -> {
                 String col = "pn." + column(nutrient);
-                yield "(pg.score IS NULL OR " + col + " IS NULL), " + col + " " + direction + ", " + tail;
+                // 맨 뒤: 값이 없거나, 등급이 없는데 점수 제외도 아닌 제품. 값이 같으면 점수(점수 제외는 뒤) → 이름
+                yield "(" + col + " IS NULL OR (pg.score IS NULL AND NOT " + SCORE_EXCLUDED + ")), "
+                        + col + " " + direction + ", pg.score DESC NULLS LAST, p.name, p.id";
             }
         };
     }

@@ -38,7 +38,7 @@ public class ConsentRecord {
     @Column(name = "privacy_version", length = 20)
     private String privacyVersion;
 
-    /** 동의문 판 — 몸 정보 · 목표 저장 동의문처럼 따로 판이 있는 항목. */
+    /** 동의문 판 — 몸 정보 동의문처럼 따로 판이 있는 항목. */
     @Column(name = "document_version", length = 20)
     private String documentVersion;
 

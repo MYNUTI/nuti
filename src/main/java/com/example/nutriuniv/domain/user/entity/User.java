@@ -68,7 +68,7 @@ public class User {
     private boolean personalInfoAgreed = false;  // ① 개인정보 수집·이용 동의 (필수)
 
     @Column(name = "health_info_agreed", nullable = false)
-    private boolean healthInfoAgreed = false;    // ② (v2) 건강정보 동의 — v3 는 consent_records 의 GOAL_ACCOUNT · BODY_PROFILE 로 대신한다
+    private boolean healthInfoAgreed = false;    // ② (v2) 건강정보 동의 — v3 는 consent_records 의 BODY_PROFILE 로 대신한다
 
     @Column(name = "age_confirmed", nullable = false)
     private boolean ageConfirmed = false;        // ③ 만 14세 이상 확인 (필수) — 2차는 동의 항목 AGE_OVER_14 로 받는다

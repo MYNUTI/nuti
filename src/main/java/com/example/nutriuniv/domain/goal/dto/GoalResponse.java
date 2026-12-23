@@ -16,7 +16,8 @@ public class GoalResponse {
 
     @Schema(implementation = GoalType.class) private String goal;
     private String label;
-    private boolean goalAccountConsented;   // 「목표 계정 저장」 동의 — false 면 목표는 기기에만 둔다
+    @Schema(deprecated = true, description = "옛 「목표 계정 저장」 동의 자리. 12-18 동의가 없어져 지금은 로그인 여부와 같다(로그인했으면 목표를 늘 계정에 저장). 곧 뺍니다.")
+    private boolean goalAccountConsented;
 
     @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")

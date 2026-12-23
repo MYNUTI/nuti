@@ -36,7 +36,7 @@ public class BootstrapService {
 
         return BootstrapResponse.builder()
                 .loggedIn(actor.isLoggedIn())
-                .goalAccountConsented(consentReader.isAgreed(owner, ConsentItemCode.GOAL_ACCOUNT))
+                .goalAccountConsented(actor.isLoggedIn())   // 12-18 목표 저장 동의 없앰 — 로그인했으면 계정에 저장
                 .bodyProfileConsented(consentReader.isAgreed(owner, ConsentItemCode.BODY_PROFILE))
                 .marketingConsented(consentReader.isAgreed(owner, ConsentItemCode.MARKETING))
                 .kcalBand(band == null ? null : band.kcal())

@@ -55,8 +55,8 @@ class AnonymousMergeServiceTest {
 
     @Test
     void 헤더가_비어_있으면_0건() {
-        assertEquals(0, service.merge(null, user, true).total());
-        assertEquals(0, service.merge("  ", user, true).total());
+        assertEquals(0, service.merge(null, user).total());
+        assertEquals(0, service.merge("  ", user).total());
         verifyNoInteractions(anonymousUserRepository, savedProductRepository, userGoalRepository, analysisRequestEventRepository);
     }
 
@@ -73,7 +73,7 @@ class AnonymousMergeServiceTest {
         when(savedProductRepository.findByUserIdAndProductId(7L, 101L)).thenReturn(Optional.of(SavedProduct.create(Owner.ofUser(7L), p101)));
         when(savedProductRepository.findByUserIdAndProductId(7L, 102L)).thenReturn(Optional.empty());
 
-        // 목표: 계정에 없음 → 이관 (동의 없이 고른 목표도 옮긴다)
+        // 목표: 계정에 없음 → 이관 (목표 저장 동의 없이 · 12-18 ONB_009)
         UserGoal deviceGoal = UserGoal.create(device, GoalType.WEIGHT_LOSS);
         when(userGoalRepository.findByAnonymousId(DEVICE)).thenReturn(Optional.of(deviceGoal));
         when(userGoalRepository.findByUserId(7L)).thenReturn(Optional.empty());
@@ -81,7 +81,7 @@ class AnonymousMergeServiceTest {
         when(analysisRequestEventRepository.transferToUser(DEVICE, 7L)).thenReturn(3);
         when(anonymousUserRepository.findByAnonymousId(DEVICE)).thenReturn(Optional.empty());   // 서버에 등록된 적 없는 기기
 
-        AnonymousMergeService.MergeResult r = service.merge(DEVICE, user, true);
+        AnonymousMergeService.MergeResult r = service.merge(DEVICE, user);
 
         assertEquals(1, r.savedProducts());
         assertEquals(1, r.goals());
@@ -108,7 +108,7 @@ class AnonymousMergeServiceTest {
         when(userGoalRepository.findByAnonymousId(DEVICE)).thenReturn(Optional.empty());
         when(analysisRequestEventRepository.transferToUser(DEVICE, 7L)).thenReturn(1);   // 연결이 끊긴 뒤 새로 쌓인 1건
 
-        AnonymousMergeService.MergeResult r = service.merge(DEVICE, user, true);
+        AnonymousMergeService.MergeResult r = service.merge(DEVICE, user);
 
         assertEquals(1, r.total());
         assertEquals(7L, link.getMergedUserId());
@@ -124,7 +124,7 @@ class AnonymousMergeServiceTest {
         when(analysisRequestEventRepository.transferToUser(DEVICE, 7L)).thenReturn(0);
         when(anonymousUserRepository.findByAnonymousId(DEVICE)).thenReturn(Optional.empty());
 
-        AnonymousMergeService.MergeResult r = service.merge(DEVICE, user, true);
+        AnonymousMergeService.MergeResult r = service.merge(DEVICE, user);
 
         assertEquals(0, r.goals());
         verify(userGoalRepository).delete(deviceGoal);

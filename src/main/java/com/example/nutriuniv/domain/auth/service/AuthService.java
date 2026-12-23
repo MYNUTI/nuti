@@ -15,7 +15,6 @@ import com.example.nutriuniv.domain.auth.entity.AuthToken;
 import com.example.nutriuniv.domain.auth.repository.AuthTokenRepository;
 import com.example.nutriuniv.common.security.Owner;
 import com.example.nutriuniv.domain.consent.entity.ConsentItemCode;
-import com.example.nutriuniv.domain.consent.service.ConsentReader;
 import com.example.nutriuniv.domain.consent.service.ConsentService;
 import com.example.nutriuniv.domain.goal.entity.GoalType;
 import com.example.nutriuniv.domain.goal.service.GoalService;
@@ -28,7 +27,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -56,7 +54,6 @@ public class AuthService {
     private final OAuthClientFactory oAuthClientFactory;
     private final AnonymousMergeService anonymousMergeService;
     private final ConsentService consentService;
-    private final ConsentReader consentReader;
     private final GoalService goalService;
     private final PushSubscriptionRepository pushSubscriptionRepository;
 
@@ -100,15 +97,15 @@ public class AuthService {
             throw new CustomException(ErrorCode.SIGNUP_TOKEN_INVALID);
         }
         Map<ConsentItemCode, Boolean> agreements = agreements(request.agreements());
-        List<String> missing = Arrays.stream(ConsentItemCode.values())
+        List<String> missing = ConsentItemCode.active().stream()
                 .filter(ConsentItemCode::required)
                 .filter(c -> !Boolean.TRUE.equals(agreements.get(c)))
                 .map(Enum::name).toList();
         if (!missing.isEmpty()) {
             throw new CustomException(ErrorCode.REQUIRED_CONSENT_MISSING, "필수 동의 항목: " + String.join(", ", missing));
         }
-        boolean goalConsented = Boolean.TRUE.equals(agreements.get(ConsentItemCode.GOAL_ACCOUNT));
-        GoalType goal = goalConsented && request.goal() != null && !request.goal().isBlank() ? GoalType.from(request.goal()) : null;
+        // 목표는 동의 없이 계정에 저장한다(12-18 · 고른 목표는 필수 PRIVACY 에 들어감 · ONB_009)
+        GoalType goal = request.goal() != null && !request.goal().isBlank() ? GoalType.from(request.goal()) : null;
         ConsentService.Versions versions = consentService.checkVersions(request.termsVersion(), request.privacyVersion());
 
         // 같은 가입 토큰으로 두 번 눌렀으면 이미 만든 계정으로 로그인만
@@ -126,17 +123,16 @@ public class AuthService {
             goalService.changeGoal(Owner.ofUser(user.getId()), goal);
         }
         log.info("[AUTH] 신규 가입 — provider={} userId={}", claims.provider(), user.getId());
-        return issueToken(user, true, mergeQuietly(actor, user, goalConsented));
+        return issueToken(user, true, mergeQuietly(actor, user));
     }
 
     private TokenResponse loginExisting(User user, Actor actor) {
-        boolean goalConsented = consentReader.isAgreed(user.getId(), ConsentItemCode.GOAL_ACCOUNT);
-        return issueToken(user, false, mergeQuietly(actor, user, goalConsented));
+        return issueToken(user, false, mergeQuietly(actor, user));
     }
 
-    private AnonymousMergeService.MergeResult mergeQuietly(Actor actor, User user, boolean goalConsented) {
+    private AnonymousMergeService.MergeResult mergeQuietly(Actor actor, User user) {
         try {
-            return anonymousMergeService.merge(actor.anonymousId(), user, goalConsented);
+            return anonymousMergeService.merge(actor.anonymousId(), user);
         } catch (RuntimeException e) {
             log.warn("[MERGE] 실패 — 로그인은 계속, 다음 로그인 때 다시 옮김 userId={}: {}", user.getId(), e.getMessage());
             return AnonymousMergeService.MergeResult.NONE;
@@ -145,13 +141,19 @@ public class AuthService {
 
     private static Map<ConsentItemCode, Boolean> agreements(Map<String, Boolean> raw) {
         Map<ConsentItemCode, Boolean> out = new EnumMap<>(ConsentItemCode.class);
-        if (raw != null) raw.forEach((k, v) -> out.put(ConsentItemCode.from(k), Boolean.TRUE.equals(v)));
+        if (raw != null) raw.forEach((k, v) -> {
+            ConsentItemCode c = ConsentItemCode.parseOrNull(k);
+            if (c != null && c.retired()) return;                  // 12-18 에 빠진 GOAL_ACCOUNT — 예전 화면이 보내도 가입은 막지 않고 버린다
+            out.put(ConsentItemCode.from(k), Boolean.TRUE.equals(v));
+        });
         return out;
     }
 
     private static Map<ConsentItemCode, String> documentVersions(Map<String, String> raw) {
         Map<ConsentItemCode, String> out = new EnumMap<>(ConsentItemCode.class);
         if (raw != null) raw.forEach((k, v) -> {
+            ConsentItemCode c = ConsentItemCode.parseOrNull(k);
+            if (c != null && c.retired()) return;
             if (v != null && !v.isBlank()) out.put(ConsentItemCode.from(k), v.trim());
         });
         return out;
