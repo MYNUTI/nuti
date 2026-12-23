@@ -11,9 +11,13 @@ import com.example.nutriuniv.domain.coupang.dto.CoupangProductData;
 import com.example.nutriuniv.domain.coupang.dto.CoupangSearchResponse;
 import com.example.nutriuniv.domain.coupang.entity.CoupangLink;
 import com.example.nutriuniv.domain.coupang.repository.CoupangLinkRepository;
-import com.example.nutriuniv.domain.coupang.service.CoupangCandidatePicker;
-import com.example.nutriuniv.domain.coupang.service.CoupangCandidatePicker.Decision;
-import com.example.nutriuniv.domain.coupang.service.CoupangCandidatePicker.Pick;
+import com.example.nutriuniv.domain.coupang.service.CoupangMatchRules;
+import com.example.nutriuniv.domain.coupang.service.CoupangMatchRules.Candidate;
+import com.example.nutriuniv.domain.coupang.service.CoupangMatchRules.Choice;
+import com.example.nutriuniv.domain.coupang.service.CoupangMatchRules.Keywords;
+import com.example.nutriuniv.domain.coupang.service.CoupangMatchRules.Search;
+import com.example.nutriuniv.domain.coupang.service.CoupangMatchRules.Subject;
+import com.example.nutriuniv.domain.coupang.service.CoupangMatchRules.Verdict;
 import com.example.nutriuniv.domain.link.entity.PurchaseMatchType;
 import com.example.nutriuniv.domain.product.entity.Product;
 import com.example.nutriuniv.domain.product.repository.ProductRepository;
@@ -26,15 +30,19 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 /**
  * 쿠팡 연결 운영 (DATA_006 · 11-24).
  * <ul>
- *   <li>연결: 제품 이름으로 쿠팡을 검색해 이름 유사도로 고르고, 상품명의 1개 용량 · 개수로 같은 용량 → 다른 용량 순으로 잇는다.
- *       한쪽이라도 용량이나 개수가 없으면 자동으로 잇지 않고 확인 대기(REVIEW)로 둔다 — {@link CoupangCandidatePicker}</li>
+ *   <li>연결: 브랜드 + 이름 등 검색어 여러 개로 쿠팡을 검색하고, 이름 · 맛 · 브랜드 · 분류 규칙으로 같은 상품을 고른다.
+ *       1개 용량과 개수가 같으면 같은 용량, 다르거나 모르면 다른 용량으로 잇고, 자동 연결 조건을 못 넘으면
+ *       확인 대기(REVIEW)로 둔다 — {@link CoupangMatchRules} (12-23)</li>
  *   <li>확인: 운영자가 REVIEW 후보를 같은 용량 / 다른 용량 / 아님으로 정한다</li>
  *   <li>가격 새로 받기: 연결한 상품을 다시 검색해 판매가 · 조회한 날을 새로 받는다. 쿠팡 응답에 품절 칸이 없어서,
  *       검색은 됐는데 연결한 상품이 두 번 이어서 안 나오면 「판매 상태 확인 못 함」(가격 숨김 · 버튼은 쿠팡 검색 결과).
@@ -118,8 +126,7 @@ public class AdminCoupangService {
 
     public AdminCoupangBulkSyncResponse retryCoupangLinks() {
         List<CoupangLink> targets = coupangLinkRepository.findAllByLinkStatus(CoupangLink.FAILED);
-        log.info("[CoupangRetry] FAILED 재시도 시작 — 대상: {}건, 호출 간격: 3초, 점수 문턱: {}",
-                targets.size(), CoupangCandidatePicker.SCORE_THRESHOLD);
+        log.info("[CoupangRetry] FAILED 재시도 시작 — 대상: {}건, 호출 간격: 3초", targets.size());
         return processBulk(targets, "CoupangRetry");
     }
 
@@ -133,9 +140,9 @@ public class AdminCoupangService {
             }
             Product product = link.getProduct();
             try {
-                Decision d = match(link, product, this::throttledSearch, logTag);
-                if (d == Decision.SAME || d == Decision.OTHER) linked++;
-                else if (d == Decision.REVIEW) review++;
+                Verdict d = match(link, product, this::throttledSearch, logTag);
+                if (d == Verdict.SAME || d == Verdict.OTHER) linked++;
+                else if (d == Verdict.REVIEW) review++;
                 else failed++;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -159,37 +166,73 @@ public class AdminCoupangService {
     }
 
     /**
-     * 키워드를 최대 3단계로 줄여 가며 찾는다(원본 → 마지막 낱말 뺌 → 브랜드). 이름 점수가 문턱을 넘는 후보가 나온 단계에서 고른다.
-     * 고른 결과대로 링크를 바꾸고 판정을 돌려준다.
+     * 검색어를 차례로 모두 검색하고 {@link CoupangMatchRules} 로 고른다. 못 찾으면 짧은 제조사 이름 + 이름으로 한 번 더.
+     * 고른 결과대로 링크를 바꾸고 판정을 돌려준다. 제품 하나에 검색 1–5번(쇼핑몰 제품 17,901개로 셈 · 평균 2.1번).
      */
-    private Decision match(CoupangLink link, Product product, Searcher searcher, String logTag) throws InterruptedException {
-        String name = product.getName();
-        for (String kw : CoupangCandidatePicker.keywordVariants(name)) {
-            CoupangSearchResponse.SearchData data = searcher.search(kw);
-            if (data == null || data.getProductData() == null || data.getProductData().isEmpty()) continue;
-            Pick pick = CoupangCandidatePicker.pick(data.getProductData(), name);
-            if (pick.decision() == Decision.NONE) {
-                log.info("[{}] productId={} keyword='{}' — 문턱 넘는 후보 없음(최고 {}점)",
-                        logTag, product.getId(), kw, CoupangCandidatePicker.bestScore(data.getProductData(), name));
-                continue;
-            }
-            CoupangProductData c = pick.data();
-            if (pick.decision() == Decision.REVIEW) {
-                link.syncReview(String.valueOf(c.getProductId()), c.getProductName(), c.getProductUrl(), data.getLandingUrl(),
-                        c.getProductImage(), c.getProductPrice(), c.getIsRocket(), c.getIsFreeShipping());
-            } else {
-                link.syncSuccess(String.valueOf(c.getProductId()), c.getProductName(), c.getProductUrl(), data.getLandingUrl(),
-                        c.getProductImage(), c.getProductPrice(), c.getIsRocket(), c.getIsFreeShipping());
-                product.updateImageUrl(c.getProductImage());
-            }
-            link.useKeyword(kw);
-            log.info("[{}] productId={} — {} (score={}, rule={}, keyword='{}', 쿠팡='{}')",
-                    logTag, product.getId(), pick.decision(), pick.score(), pick.rule(), kw, c.getProductName());
-            return pick.decision();
+    private Verdict match(CoupangLink link, Product product, Searcher searcher, String logTag) throws InterruptedException {
+        Subject subject = subjectOf(product);
+        Keywords keywords = CoupangMatchRules.keywords(subject);
+        List<Search<CoupangProductData>> searches = new ArrayList<>();
+        Map<String, String> landing = new HashMap<>();
+        int errors = 0;
+        for (String kw : keywords.main()) errors += searchInto(searcher, kw, searches, landing, logTag, product.getId());
+        Choice<CoupangProductData> choice = CoupangMatchRules.decide(subject, searches, AdminCoupangService::candidateOf);
+        if (choice.verdict() == Verdict.NONE && keywords.fallback() != null) {
+            errors += searchInto(searcher, keywords.fallback(), searches, landing, logTag, product.getId());
+            choice = CoupangMatchRules.decide(subject, searches, AdminCoupangService::candidateOf);
         }
-        link.syncFailed();
-        log.warn("[{}] productId={} keyword='{}' — 모든 단계에서 못 찾음", logTag, product.getId(), name);
-        return Decision.NONE;
+        if (choice.verdict() == Verdict.NONE) {
+            link.syncFailed();
+            log.warn("[{}] productId={} — 같은 상품 못 찾음(결과 있는 검색어 {} · 쿠팡 오류 {}번)",
+                    logTag, product.getId(), searches.stream().map(Search::keyword).toList(), errors);
+            return Verdict.NONE;
+        }
+        CoupangProductData c = choice.item();
+        String landingUrl = landing.get(choice.keyword());
+        if (choice.verdict() == Verdict.REVIEW) {
+            link.syncReview(String.valueOf(c.getProductId()), c.getProductName(), c.getProductUrl(), landingUrl,
+                    c.getProductImage(), c.getProductPrice(), c.getIsRocket(), c.getIsFreeShipping());
+        } else {
+            link.syncSuccess(String.valueOf(c.getProductId()), c.getProductName(), c.getProductUrl(), landingUrl,
+                    c.getProductImage(), c.getProductPrice(), c.getIsRocket(), c.getIsFreeShipping());
+            // 용량을 모르는 다른 용량 연결은 자동 판정에 맡기면 「이름 검색」으로 보이므로 다른 용량이라고 적어 둔다
+            if (choice.verdict() == Verdict.OTHER) link.overrideMatchType(PurchaseMatchType.OTHER_SIZE.name());
+            product.updateImageUrl(c.getProductImage());
+        }
+        link.useKeyword(choice.keyword());
+        log.info("[{}] productId={} — {} ({}, keyword='{}', 쿠팡='{}')",
+                logTag, product.getId(), choice.verdict(), choice.reason(), choice.keyword(), c.getProductName());
+        return choice.verdict();
+    }
+
+    private static Subject subjectOf(Product product) {
+        String brand = product.getBrand() == null ? null : product.getBrand().getName();
+        return new Subject(product.getName(), brand, product.getMaker());
+    }
+
+    private static Candidate candidateOf(CoupangProductData c) {
+        return new Candidate(c.getProductName(), c.getCategoryName());
+    }
+
+    /**
+     * 검색 한 번 — 결과가 있으면 searches 에 더한다. 쿠팡 API 오류는 로그만 남기고 1 을 돌려준다
+     * (검색어가 여러 개라 하나가 실패해도 다른 검색 결과로 고른다). 중단(InterruptedException)은 그대로 올린다.
+     */
+    private static int searchInto(Searcher searcher, String keyword, List<Search<CoupangProductData>> searches,
+                                  Map<String, String> landing, String logTag, Long productId) throws InterruptedException {
+        CoupangSearchResponse.SearchData data;
+        try {
+            data = searcher.search(keyword);
+        } catch (InterruptedException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("[{}] productId={} keyword='{}' — 쿠팡 검색 실패: {}", logTag, productId, keyword, e.getMessage());
+            return 1;
+        }
+        if (data == null || data.getProductData() == null || data.getProductData().isEmpty()) return 0;
+        searches.add(new Search<>(keyword, data.getProductData()));
+        landing.put(keyword, data.getLandingUrl());
+        return 0;
     }
 
     // ── POST /admin/coupang/links/{productId}/review ──────────────────────────────

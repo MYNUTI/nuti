@@ -1,0 +1,1013 @@
+# 쿠팡 자동 연결 규칙 낱말 (2026-12-22 · 영양대학 쿠팡 매핑 규칙판 v5 에서 옮김)
+# kind<TAB>key<TAB>values(| 로 구분)
+#  type   — 식품 유형 · 분류 낱말(식약처 품목 유형 I1250 · I1310 + 영양성분DB 분류). 상품명에 남은 글자가 이것뿐이면 같은 제품으로 본다
+#  seed   — 제조사 이름이 key 로 시작하면 values 를 브랜드로 본다
+#  brand  — 제조사 이름이 key 와 같으면 values 를 브랜드로 본다(쿠팡 검색 결과에서 배운 것)
+type	1제식팽창제제
+type	1제식합성팽창제
+type	2제식팽창제제
+type	2제식합성팽창제
+type	5구아닐산이나트륨
+type	5리보뉴클레오티드칼슘
+type	5이노신산이나트륨
+type	bitter
+type	box
+type	c12c18
+type	curacao
+type	dl사과산
+type	dl사과산나트륨
+type	dl알라닌
+type	dl주석산나트륨
+type	dl주석산수소칼륨
+type	dna
+type	d소르비톨
+type	d소르비톨액
+type	d자일로오스
+type	d토코페롤
+type	haccp
+type	lemon
+type	l글루타민
+type	l글루타민산
+type	l글루타민산나트륨
+type	l글루타민산나트륨제제
+type	l글루탐산나트륨
+type	l글루탐산나트륨제제
+type	l라이신
+type	l라이신염산염
+type	l로이신
+type	l멘톨
+type	l발린
+type	l세린
+type	l시스테인염산염
+type	l시스틴
+type	l아르기닌
+type	l아르지닌
+type	l아스코르빈산나트륨
+type	l아스파라긴
+type	l아스파트산
+type	l이소로이신
+type	l젖산마그네슘
+type	l주석산수소칼륨
+type	l트레오닌
+type	l트립토판
+type	l티로신
+type	l페닐알라닌
+type	l히스티딘
+type	l히스티딘염산염
+type	n디메틸1데칸아미늄제제
+type	oil
+type	orange
+type	paprika
+type	peanut
+type	peel
+type	pepper
+type	pine
+type	stearine
+type	sweet
+type	vanilla
+type	가공김
+type	가공두부
+type	가공두유
+type	가공버터
+type	가공소금
+type	가공연유
+type	가공유
+type	가공유지
+type	가공유크림
+type	가공을거쳐야하는식품첨가물
+type	가공치즈
+type	가공화분
+type	가당연유
+type	가당탈지연유
+type	가열양념육
+type	가자미
+type	가정용
+type	가티검
+type	간편조리
+type	간편조리세트
+type	갈비가공품
+type	갈치냉동
+type	감색소
+type	감초추출물
+type	갑오징어냉동
+type	강화우유
+type	개량메주
+type	건면
+type	건어포
+type	건조
+type	건조저장육
+type	건포
+type	게냉동
+type	견과
+type	견과류가공품
+type	계피알데히드
+type	고구마건조
+type	고구마줄기
+type	고급
+type	고들빼기
+type	고등어
+type	고량색소
+type	고령자용
+type	고추씨기름
+type	고추장
+type	고추종자
+type	고춧가루
+type	고혈압환자용
+type	고형차
+type	곡류가공품
+type	곡자
+type	곤충가공식품
+type	곰팡이성
+type	과당
+type	과산화벤조일
+type	과산화수소
+type	과산화수소제제
+type	과산화초산
+type	과산화초산제제
+type	과실주
+type	과일
+type	과자
+type	과채가공품
+type	과채분
+type	과채음료
+type	과채주스
+type	구아검
+type	구연산
+type	구연산무수
+type	구연산삼나트륨
+type	구연산삼나트륨2수염
+type	구연산제제
+type	구연산철
+type	구연산칼륨
+type	구연산칼슘
+type	구운김
+type	구이
+type	국수
+type	규산마그네슘
+type	규소수지
+type	균형영양조제식품
+type	글루카나아제
+type	글루코노락톤
+type	글루코만난
+type	글루코아밀라아제
+type	글루코오스산화효소
+type	글루콘산
+type	글루콘산나트륨
+type	글루콘산마그네슘
+type	글루콘산아연
+type	글리세린
+type	글리세린구연산지방산에스테르
+type	글리세린젖산지방산에스테르
+type	글리세린지방산에스테르
+type	글리세린초산지방산에스테르
+type	글리세린호박산지방산에스테르
+type	글리신
+type	금박
+type	기구등의
+type	기타
+type	기타가공품
+type	기타과당
+type	기타과일
+type	기타기구등의
+type	기타기준규격외
+type	기타농산물
+type	기타동물성유지
+type	기타땅콩
+type	기타발효음료
+type	기타설탕
+type	기타소금
+type	기타수산가공
+type	기타수산물
+type	기타수산물냉동
+type	기타수산물신선냉장
+type	기타수산물활
+type	기타식물
+type	기타식물성유지
+type	기타식육
+type	기타식품
+type	기타알
+type	기타엿
+type	기타장
+type	기타잼
+type	기타천연첨가물
+type	기타천연향료
+type	기타축산물
+type	기타혼합제제
+type	기타화학적
+type	기타환자용
+type	김칫속
+type	까나리
+type	나린진
+type	낙화생유
+type	난백분
+type	난백액
+type	난황분
+type	난황액
+type	녹새치
+type	농산가공식품
+type	농산가공품
+type	농축과채즙
+type	농축우유
+type	농축유청
+type	농후발효유
+type	농후크림발효유
+type	누룩
+type	니코틴산아미드
+type	다슬기냉동
+type	다시마
+type	다시마건조
+type	단백가수분해
+type	닭간
+type	닭고기
+type	닭기타부산물
+type	닭껍질
+type	닭모래주머니
+type	닭발
+type	닭심장
+type	답례품
+type	당뇨환자용
+type	당류가공품
+type	당시럽
+type	당절임
+type	대두
+type	대두유
+type	대사질환자용
+type	덱스트라나아제
+type	덱스트린
+type	동물성가공식품
+type	돼지
+type	돼지고기
+type	돼지기타부산물
+type	돼지껍질
+type	돼지꼬리
+type	돼지머리
+type	돼지발
+type	돼지뼈
+type	돼지심장
+type	돼지위장
+type	돼지지방
+type	된장
+type	두류가공품
+type	두부
+type	둥굴레
+type	들기름
+type	들깨
+type	디부틸히드록시톨루엔
+type	디아스타아제
+type	땅콩기름
+type	땅콩버터
+type	또는
+type	락색소
+type	락타아제
+type	락티톨
+type	레몬냉동
+type	레시틴
+type	로열젤리
+type	로열젤리제품
+type	로즈메리
+type	로진
+type	로커스트콩검
+type	루틴
+type	리큐르
+type	리파아제
+type	마가린
+type	마리골드색소
+type	마요네즈
+type	만두
+type	만두피
+type	말티톨시럽
+type	맥아
+type	맥주
+type	메타규산나트륨5수염
+type	메타인산나트륨
+type	메타인산칼륨
+type	메틸셀룰로오스
+type	면류첨가알칼리제
+type	면실유
+type	명절
+type	명태
+type	모시풀건조
+type	모조치즈
+type	목화씨기름
+type	몰포린지방산염
+type	무궁화색소
+type	무수
+type	무수아황산
+type	무청냉동
+type	무침
+type	물쑥
+type	물엿
+type	미강유
+type	미세섬유상셀룰로스
+type	미역
+type	미역건조
+type	민들레
+type	밀가루
+type	밀크초콜릿
+type	반찬
+type	발색제제
+type	발효소시지
+type	발효식초
+type	발효유
+type	방어
+type	배추
+type	버터
+type	버터오일
+type	버터유
+type	벌꿀
+type	벌집꿀
+type	베리류색소
+type	베이컨
+type	벤질디메틸암모늄제제
+type	벤질알콜
+type	벤토나이트
+type	변성전분
+type	보존료제제
+type	복합조미식품
+type	복합체
+type	볶음
+type	부침
+type	분말셀룰로스
+type	분쇄가공육제품
+type	붉평치냉동
+type	브랜디
+type	블랙페퍼
+type	비세균성
+type	비유지방아이스크림
+type	비유지방아이스크림믹스
+type	비타민
+type	비타민b1라우릴황산염
+type	비타민b2
+type	비타민c
+type	비타민k2
+type	비트레드
+type	빙과
+type	빙초산
+type	뿌리
+type	사양벌꿀
+type	사양벌집꿀
+type	사철쑥
+type	사카린나트륨
+type	사카린나트륨제제
+type	사플라워유
+type	삭카린나트륨
+type	삭카린나트륨제제
+type	산분해간장
+type	산성백토
+type	산성아황산나트륨
+type	산성피로인산나트륨
+type	산소
+type	산양유
+type	산초
+type	산화마그네슘
+type	산화전분
+type	산화칼슘
+type	살균
+type	살균소독제
+type	삼치
+type	상세설명에
+type	새우냉동
+type	생강
+type	생면
+type	생식제품
+type	생식함유제품
+type	생채
+type	생햄
+type	샤베트
+type	샤베트믹스
+type	서류가공품
+type	석유왁스
+type	선물
+type	선천성
+type	선천성대사질환자용조제식품
+type	설탕
+type	섬쑥부쟁이
+type	성장기용
+type	세균성
+type	셀러리
+type	셀룰라아제
+type	소고기
+type	소기타부산물
+type	소꼬리
+type	소독제
+type	소라냉동
+type	소르비탄지방산에스테르
+type	소머리
+type	소발
+type	소뼈
+type	소스
+type	소시지
+type	소주
+type	소지방
+type	소포장
+type	쇼트닝
+type	수분
+type	수산가공식품
+type	수산물가공품
+type	수산화나트륨
+type	수산화나트륨무수
+type	수산화나트륨액
+type	수산화암모늄
+type	수산화칼륨
+type	수산화칼슘
+type	수소
+type	수용성안나토
+type	수크랄로스
+type	숙면
+type	술안주
+type	스모크향
+type	스테비올배당체
+type	스테아릴젖산나트륨
+type	스테아릴젖산칼슘
+type	스프
+type	스피룰리나색소
+type	시리얼
+type	시클로덱스트린시럽
+type	시클로덱스트린액
+type	식단형
+type	식당
+type	식당용
+type	식물성
+type	식물성크림
+type	식용돈지
+type	식용색소황색제5호
+type	식용얼음
+type	식용우지
+type	식용유지
+type	식용유지가공품
+type	식육
+type	식육가공품
+type	식육간편조리세트
+type	식육추출가공품
+type	식육함유가공품
+type	식품
+type	식품첨가물과기구등의살균소독제
+type	신선편의식품
+type	신장질환자용
+type	실고추
+type	실리카겔
+type	실리코알루민산나트륨
+type	심황색소
+type	쑥냉동
+type	아귀
+type	아디프산
+type	아라비아검
+type	아미드펙틴
+type	아밀라아제
+type	아산화질소
+type	아세틸아디프산이전분
+type	아세틸인산이전분
+type	아스파탐
+type	아이스밀크
+type	아이스밀크믹스
+type	아이스크림
+type	아이스크림믹스
+type	아질산나트륨
+type	아황산나트륨
+type	아황산나트륨무수
+type	안나토색소
+type	안식향산나트륨
+type	안주
+type	알가공품
+type	알가열성형제품
+type	알가열제품
+type	알긴산나트륨
+type	알파갈락토시다아제
+type	알함유가공품
+type	암모니아
+type	암환자용
+type	액상차
+type	액상효모
+type	액젓
+type	야식
+type	야자유
+type	약주
+type	양념
+type	양념육
+type	양념젓갈
+type	양조간장
+type	어린잎
+type	어묵
+type	어업용얼음
+type	어유
+type	어육가공품
+type	어육반제품
+type	어육살
+type	어육소시지
+type	에리스리톨
+type	에리쏘르빈산나트륨
+type	에스테르
+type	에스테르검
+type	에탄올제제
+type	엑소말토테트라히드로라아제
+type	연근건조
+type	연육
+type	연하곤란자용
+type	열량
+type	열매
+type	염산
+type	염소
+type	염화n데실n
+type	염화마그네슘
+type	염화알킬
+type	염화암모늄
+type	염화칼륨
+type	염화칼슘
+type	영아용
+type	영양강화
+type	영양공급용
+type	영양보충용제품
+type	영양조제식품
+type	영유아식
+type	영유아용
+type	오니온
+type	오르니틴염산염
+type	오리
+type	오리가늄
+type	오리고기
+type	오미자
+type	오징어
+type	오징어먹물색소
+type	옥배유
+type	옥수수기름
+type	옥타코사놀함유제품
+type	옥테닐호박산나트륨전분
+type	올레오레진
+type	올리고당
+type	올리고당가공품
+type	올리브유
+type	용성비타민p
+type	우유
+type	울금
+type	원료돈지
+type	원료우지
+type	원산지
+type	원액두유
+type	위스키
+type	유가공품
+type	유단백가수분해식품
+type	유당분해우유
+type	유동파라핀
+type	유바
+type	유산균음료
+type	유산균첨가우유
+type	유제품
+type	유지
+type	유채유
+type	유청
+type	유청단백분말
+type	유카추출물
+type	유크림
+type	유탕면
+type	유함유가공품
+type	육우
+type	음료
+type	음료베이스
+type	이강산닷컴
+type	이산화규소
+type	이산화염소
+type	이산화염소제제
+type	이산화탄소
+type	이산화티타늄
+type	이소말트
+type	이소티오시안산알릴
+type	이염화이소시아뉼산나트륨제제
+type	이온교환수지
+type	이유식
+type	인베르타아제
+type	인산
+type	인산이전분
+type	인산화인산이전분
+type	인삼농축
+type	인삼홍삼음료
+type	인삼홍삼제품
+type	인증
+type	일반
+type	일반증류주
+type	임산수유부용
+type	입국
+type	잇꽃유
+type	자당의
+type	자라분말
+type	자몽종자추출물
+type	자연치즈
+type	자일리톨
+type	자주색고구마색소
+type	자주색옥수수색소
+type	잔탄검
+type	장어
+type	장질환자용
+type	재제소금
+type	재제조소금
+type	저지방아이스크림
+type	적무색소
+type	적양배추색소
+type	전골
+type	전란분
+type	전란액
+type	전분
+type	전분가공품
+type	전지분유
+type	전해질보충용
+type	절임
+type	절임식품
+type	점도조절
+type	젓갈
+type	정제
+type	정제소금
+type	젖산제제
+type	젖산칼슘
+type	제삼인산나트륨
+type	제삼인산나트륨결정
+type	제삼인산나트륨무수
+type	제삼인산칼륨
+type	제삼인산칼슘
+type	제이인산나트륨
+type	제이인산나트륨무수
+type	제이인산암모늄
+type	제이인산칼륨
+type	제이인산칼슘
+type	제일인산나트륨
+type	제일인산암모늄
+type	제일인산칼륨
+type	제일인산칼슘
+type	젤라틴
+type	젤란검
+type	조림
+type	조미건어포
+type	조미김
+type	조미식품
+type	조미액젓
+type	조제
+type	조제식
+type	조제식품
+type	조제유
+type	조제종국
+type	조제해수염화마그네슘
+type	조효소제
+type	종국
+type	종실
+type	종자
+type	주정
+type	준초콜릿
+type	즉석섭취식품
+type	즉석식품
+type	즉석조리식품
+type	지방산과
+type	진저
+type	질산칼륨
+type	질소
+type	찌개
+type	찐쌀
+type	차아염소산나트륨
+type	차아염소산나트륨제제
+type	차아염소산수
+type	차아염소산수미산성
+type	차아염소산수약산성
+type	차아황산나트륨
+type	차추출물
+type	차카테킨
+type	참기름
+type	참깨
+type	참깨건조
+type	참다랑어
+type	채종유
+type	천마건조
+type	천연착향료
+type	천연첨가물
+type	천연향료
+type	천연향신료
+type	천일염
+type	청관제
+type	청국장
+type	청주
+type	체중조절용
+type	초산
+type	초산나트륨
+type	초산비닐수지
+type	초산전분
+type	초산칼슘
+type	초콜릿가공품
+type	추잉껌
+type	추출가공식품
+type	추출가공품
+type	추출들깨유
+type	추출참깨유
+type	춘장
+type	치자적색소
+type	치자청색소
+type	치자황색소
+type	침강실리카
+type	침출차
+type	카놀라유
+type	카라기난
+type	카라멜색소
+type	카라멜색소i
+type	카라멜색소ii
+type	카라멜색소iii
+type	카라멜색소iv
+type	카로틴
+type	카르민
+type	카르복시메틸셀룰로오스나트륨
+type	카르복시메틸셀룰로오스칼슘
+type	카민
+type	카복시메틸셀룰로스나트륨
+type	카제인칼슘
+type	카카오색소
+type	캪시컴
+type	커드란
+type	커리
+type	커피원두
+type	커피원두건조
+type	코스트코
+type	코치닐추출색소
+type	코코아가공품
+type	코코아매스
+type	코코아버터
+type	코코아분말
+type	콩기름
+type	퀼라야추출물
+type	크림발효유
+type	클로로필
+type	클로브
+type	키토사나아제
+type	키토산
+type	키토올리고당
+type	키틴
+type	타라검
+type	타르색소제제
+type	타마린드검
+type	타우린
+type	탁주
+type	탄닌산
+type	탄산나트륨
+type	탄산수
+type	탄산수소나트륨
+type	탄산음료
+type	탄산칼륨
+type	탄산칼륨무수
+type	탄산칼슘
+type	탈지농축우유
+type	탈지분유
+type	태움용융소금
+type	테아닌
+type	토마토색소
+type	토마토케첩
+type	퉁퉁마디
+type	튀김
+type	트랜스글루타미나아제
+type	트리아세틴
+type	특수영양식품
+type	특수의료용도식품
+type	특수조제식품
+type	파프리카추출색소
+type	판크레아틴
+type	판토텐산칼슘
+type	팜스테아린유
+type	팜올레인유
+type	팜유
+type	팜핵유
+type	펙티나아제
+type	펙틴
+type	펩신
+type	편의점
+type	포도과즙색소
+type	포도과피색소
+type	포도당
+type	포장
+type	포장육
+type	포함
+type	폴리
+type	폴리감마글루탐산
+type	폴리글리세린지방산에스테르
+type	폴리글리세린축합리시놀레인산에스테르
+type	폴리글리시톨시럽
+type	폴리덱스트로스
+type	폴리리신
+type	폴리부텐
+type	폴리소르베이트20
+type	폴리소르베이트60
+type	폴리소르베이트80
+type	폴리스티렌
+type	폴리에틸렌테레프탈레이트
+type	폴리이소부틸렌
+type	폴리인산나트륨
+type	폴리인산칼륨
+type	푸마르산
+type	풀루라나아제
+type	풀루란
+type	프레스햄
+type	프로테아제
+type	프로피온산
+type	프로필렌글리콜
+type	피로인산나트륨
+type	피로인산나트륨결정
+type	피로인산제이철
+type	피로인산칼륨
+type	하이드로클로라이드제제
+type	한식간장
+type	한식된장
+type	한식메주
+type	한천
+type	합성착향료
+type	합성팽창제
+type	합성품
+type	합성향료
+type	해바라기유
+type	향료
+type	향료제제
+type	향미유
+type	향신료올레오레진
+type	향신료조제품
+type	헤미셀룰라아제
+type	헥사메틸렌비구아니드
+type	헥산
+type	헴철
+type	현미유
+type	호박
+type	호박산
+type	호박산이나트륨
+type	혼합간장
+type	혼합분유
+type	혼합소시지
+type	혼합식용유
+type	혼합음료
+type	혼합장
+type	혼합제제
+type	혼합제제와기구등의살균소독제
+type	혼합형
+type	홍국색소
+type	홍국적색소
+type	홍국황색소
+type	홍화
+type	홍화유
+type	홍화적색소
+type	홍화황색소
+type	화분
+type	화분가공품
+type	화분함유제품
+type	화이트초콜릿
+type	화학적
+type	환원유
+type	환자용
+type	활성탄
+type	황납
+type	황산
+type	황산마그네슘
+type	황산망간
+type	황산알루미늄암모늄
+type	황산알루미늄칼륨
+type	황산암모늄
+type	황산제일철
+type	황산칼슘
+type	황칠나무
+type	효모
+type	효모비활성
+type	효모식품
+type	효모음료
+type	효모추출물
+type	효모활성
+type	효소분해간장
+type	효소식품
+type	효소처리루틴
+type	효소처리스테비아
+type	흑삼분말
+type	희석
+type	희석분말면류첨가알칼리제
+type	희석초산
+type	히드록시프로필메틸셀룰로스
+type	히드록시프로필메틸셀룰로오스
+type	히드록시프로필인산이전분
+type	히드록시프로필전분
+type	히비스커스
+type	히알루론산
+seed	씨제이제일제당	cj|씨제이|비비고|햇반|백설|고메|스팸|다담|맛밤
+seed	롯데웰푸드	롯데
+seed	롯데제과	롯데
+seed	롯데칠성음료	롯데|칠성|롯데칠성
+seed	오리온	오리온|닥터유
+seed	농심	농심
+seed	오뚜기	오뚜기
+seed	삼양식품	삼양
+seed	팔도	팔도
+seed	빙그레	빙그레
+seed	남양유업	남양
+seed	매일유업	매일|상하목장
+seed	서울우유	서울우유
+seed	동원에프앤비	동원|양반|fb
+seed	동원fb	동원|양반|fb
+seed	대상	청정원|종가|종가집|대상|웰라이프
+seed	풀무원	풀무원
+seed	샘표식품	샘표|새미네부엌|폰타나
+seed	해태제과	해태
+seed	크라운제과	크라운
+seed	동서식품	동서|맥심
+seed	에치와이	hy
+seed	한국야쿠르트	hy|야쿠르트
+seed	코카콜라음료	코카콜라
+seed	일화	일화
+seed	하림	하림
+seed	사조	사조
+seed	샘표	샘표
+seed	정식품	베지밀|정식품
+seed	광동제약	광동
+seed	웅진식품	웅진
+brand	casalascosocietaagricolaspa	아띠
+brand	leibutefujianfood	감성글로벌
+brand	wuhannongtengagriculturalscienceandtechnology	수란유통선단
+brand	고려인삼제품공사	고향
+brand	고메베이글	더로우클럽
+brand	과원	찬이네과수원
+brand	광야식품	늘감사
+brand	굿푸드	퓨어잇
+brand	남향푸드또띠아	오뚜기
+brand	늘푸른마을	몽미당|양주골호랑떡
+brand	다정	다미즐
+brand	대상	해찬들
+brand	대상에프앤비	복음자리
+brand	대조에프앤비	위드쿡
+brand	대한제당	푸드림
+brand	대한제분	곰표
+brand	동방푸드마스타	새미네부엌|샘표새미네부엌
+brand	동성식품	쿡탁
+brand	동해식품	강표
+brand	디엔비	풀스쿡|디앤비
+brand	떡파는사람들	떡편|착한떡
+brand	라이프	룰루맘
+brand	로뎀푸드	서울마님죽
+brand	롯데칠성음료	탄산수|gatorade
+brand	롯데푸드	서주
+brand	맘모스산업	시골장터
+brand	매일유업광주공장	블루다이아몬드
+brand	몽고식품	마산명산
+brand	몽고장유	부천
+brand	미찌푸드	오프라이스
+brand	미트벨리	팜스쿡
+brand	바다원제2공장	식도감|강남밥상
+brand	바프	hbaf
+brand	백두에프앤에스	한성
+brand	보고신약	영진|한미
+brand	본비반트	브로드카세
+brand	비알코리아안양공장	던킨
+brand	비엘에프씨	원픽선식|태광선식
+brand	비타민마을제1공장	퍼펙트바이오틱스
+brand	빙그레경산공장	해태아이스
+brand	사랑과정성	오쿡
+brand	사조오양	진주햄
+brand	삼광식품	오설록
+brand	삼아인터내셔날	동서
+brand	상일식품	nfs|드랍쉽
+brand	새암푸드먼트	봉평메밀
+brand	샘표식품	햇살담은
+brand	생명물식품	신앙촌
+brand	서울식품	바디나인
+brand	서울에프엔비	푸르밀
+brand	서울우유거창공장	e치즈몰
+brand	석하	해통령
+brand	송원식품	우리차
+brand	송학식품	베스트쇼핑
+brand	스위티코리아	삼천리에프엔지|삼천리
+brand	신선에프앤브이	메디푸드|진주햄
+brand	신세계푸드음성공장	피코크|쉐프초이스|쉐프컬렉션|peacock|중앙해장|마스터컬렉션
+brand	씨앤에스푸드	드림애
+brand	씨제이제일제당	해찬들
+brand	아워홈	baro
+brand	에스디씨	프롬잇
+brand	에쓰푸드	존쿡델리미트|오뗄|존쿡
+brand	에쓰푸드음성공장	존쿡델리미트
+brand	열두광주리	아람찬뜰
+brand	예다손나주공장	창억떡
+brand	오뚜기	오쉐프
+brand	오뚜기냉동식품	오즈키친
+brand	올바름	allbarm
+brand	와이앤비푸드	미트리
+brand	우농	바다모아
+brand	우리에프엔비	서울우유
+brand	우천식품	cj제일제당
+brand	웰파인	티젠|한독|동국제약|타이거모닝|뉴케어스포식스
+brand	웰팜	자연원|호재준
+brand	유성물산교역	펭귄|유동
+brand	이연에프엔씨오송공장	한촌
+brand	제주오렌지	제키스
+brand	좋은	엘빈즈
+brand	참미푸드	이지밥
+brand	청기와집식품	대상
+brand	카파아이엔티	포모나
+brand	케이프라이드	셰프초이스
+brand	코뉴	제트리션
+brand	코엔에프	웰그린스위츠
+brand	태광웰푸드	베베스트
+brand	태광푸드	일일곡식
+brand	토자연	복선당
+brand	풍림푸드	풍요한아침|스위디
+brand	피피이씨음성생면	풀무원자연건면
+brand	하이원푸드	명장
+brand	한성기업김해공장	캠프렌즈
+brand	한우물	요리하다
+brand	함양농협	하늘가애
+brand	해태가루비제2공장	넷플릭스
+brand	해태에이치티비	코카콜라
+brand	현대그린푸드스마트푸드센터	그리팅
+brand	호남샤니	재미스
+brand	황가식품	찬들마루
+brand	훼미리식품	하늘처럼
