@@ -22,7 +22,8 @@ public class AdminCoupangController {
     // GET /admin/coupang/links
     @Operation(summary = "쿠팡 연동 목록 조회",
             description = "status 미입력 시 전체 조회. 허용 값: LINKED / UNLINKED / FAILED / REVIEW. " +
-                    "REVIEW 는 후보는 찾았는데 한쪽 상품명에 용량(g · mL)이나 개수가 없어 자동으로 잇지 않은 것 — " +
+                    "REVIEW 는 같은 상품으로 보이는 후보는 찾았는데 자동 연결 조건(쿠팡 분류가 식품 · 로켓프레시 · 헬스/건강식품, " +
+                    "쿠팡 상품명에 우리 브랜드나 제조사, 상품명 뒤에 붙은 설명 글자 없음)을 못 넘은 것 — " +
                     "POST /admin/coupang/links/{productId}/review 로 확인합니다. matchType 은 EXACT(같은 용량) · OTHER_SIZE(다른 용량) · NAME_SEARCH(용량 확인 안 됨).")
     @GetMapping("/admin/coupang/links")
     public ResponseEntity<CommonResponse<AdminCoupangLinkPageResponse>> getCoupangLinks(
@@ -40,8 +41,10 @@ public class AdminCoupangController {
     // POST /admin/coupang/sync
     @Operation(summary = "쿠팡 링크 일괄 매핑",
             description = "UNLINKED 상태인 전체 상품을 쿠팡 파트너스 API로 연결합니다(호출마다 3초). " +
-                    "이름 유사도 60점 이상 후보 가운데 상품명의 1개 용량 · 개수가 같은 상품 → 다른 용량 상품 순으로 잇고, " +
-                    "한쪽이라도 용량이나 개수가 없으면 REVIEW 로 둡니다. 못 찾으면 키워드를 두 번까지 줄여 다시 찾습니다.")
+                    "브랜드 + 이름 · 이름 · 괄호 뺀 이름 등 검색어 1–4개를 모두 검색하고, 우리 이름의 낱말이 다 들어 있고 " +
+                    "쿠팡에만 있는 맛 · 재료 · 형태 낱말이나 묶음 세트가 없는 후보를 고릅니다. 1개 용량과 개수가 같으면 같은 용량(EXACT), " +
+                    "다르거나 모르면 다른 용량(OTHER_SIZE)으로 잇고, 자동 연결 조건을 못 넘으면 REVIEW 로 둡니다. " +
+                    "못 찾으면 짧은 제조사 이름 + 이름으로 한 번 더 찾습니다. 제품당 검색 평균 약 2번.")
     @PostMapping("/admin/coupang/sync")
     public ResponseEntity<CommonResponse<AdminCoupangBulkSyncResponse>> bulkSyncCoupangLinks() {
         return ResponseEntity.ok(CommonResponse.success(
