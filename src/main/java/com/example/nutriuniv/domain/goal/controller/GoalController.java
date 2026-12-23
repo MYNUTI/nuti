@@ -33,8 +33,8 @@ public class GoalController {
 
     // PUT /me/goal
     @Operation(summary = "목표 설정 + 재계산 (기능명세서 2.4)",
-            description = "계정에 목표를 저장합니다 — 로그인(Bearer) 필수(없으면 401 UNAUTHORIZED), 「목표 계정 저장」(GOAL_ACCOUNT) 동의 필수(없으면 403 GOAL_CONSENT_REQUIRED). " +
-                    "로그인 전 · 동의 전 목표는 기기에만 둡니다(서버에 보내지 않음). goal 허용값 외 400. " +
+            description = "계정에 목표를 저장합니다 — 로그인(Bearer) 필수(없으면 401 UNAUTHORIZED). 동의는 묻지 않습니다(12-18 목표 저장 동의 없앰 · ONB_009). " +
+                    "로그인 전 목표는 기기에만 둡니다(서버에 보내지 않음). goal 허용값 외 400. " +
                     "recalcProductId가 있으면 그 제품의 전/후 등급과 이유를 한 응답에 담습니다(등급 없는 제품이면 recalculation=null). " +
                     "키·몸무게·나이·활동량은 받지 않습니다.")
     @PutMapping("/me/goal")

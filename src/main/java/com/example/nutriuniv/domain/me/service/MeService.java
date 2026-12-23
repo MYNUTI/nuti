@@ -118,7 +118,7 @@ public class MeService {
         if (request.getGoal() == null || request.getGoal().isBlank()) {
             throw new CustomException(ErrorCode.BAD_REQUEST, "수정할 항목이 없습니다.");
         }
-        Owner owner = goalService.requireGoalConsent(actor);              // 계정 목표 저장은 로그인 + 동의 (v3 ONB_009)
+        Owner owner = GoalService.requireLoggedIn(actor);                 // 계정 목표 저장은 로그인만(12-18 동의 없앰 · ONB_009)
         goalService.changeGoal(owner, GoalType.from(request.getGoal()));   // 허용값 외 400
         return buildSettings(owner);
     }

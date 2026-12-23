@@ -40,6 +40,7 @@ jobs:
           naver.client-secret=$NAVER_CLIENT_SECRET
           naver.redirect-uri=$NAVER_REDIRECT_URI
           app.frontend-url=$APP_FRONTEND_URL
+          app.support-url=mailto:jho9711425@naver.com
           webpush.public-key=$VAPID_PUBLIC_KEY
           webpush.private-key=$VAPID_PRIVATE_KEY
           webpush.subject=$VAPID_SUBJECT

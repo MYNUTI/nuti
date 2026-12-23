@@ -3,7 +3,6 @@ package com.example.nutriuniv.domain.consent.service;
 import com.example.nutriuniv.common.exception.CustomException;
 import com.example.nutriuniv.common.exception.ErrorCode;
 import com.example.nutriuniv.common.security.Actor;
-import com.example.nutriuniv.common.security.Owner;
 import com.example.nutriuniv.domain.body.service.BodyProfileService;
 import com.example.nutriuniv.domain.consent.dto.ConsentChangeRequest;
 import com.example.nutriuniv.domain.consent.dto.ConsentItemsResponse;
@@ -14,8 +13,6 @@ import com.example.nutriuniv.domain.consent.entity.Policy;
 import com.example.nutriuniv.domain.consent.entity.PolicyType;
 import com.example.nutriuniv.domain.consent.repository.ConsentRecordRepository;
 import com.example.nutriuniv.domain.consent.repository.PolicyRepository;
-import com.example.nutriuniv.domain.goal.entity.GoalType;
-import com.example.nutriuniv.domain.goal.service.GoalService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -34,9 +31,10 @@ import java.util.Optional;
 /**
  * 동의 (v3 ACCT_004 · ACCT_007 · ONB_009) — 계정만 동의한다.
  * <ul>
- *   <li>항목 6개(필수 3 · 선택 3)를 항목마다 기록한다: 동의 여부 · 시각 · 약관 판 · 처리방침 판 · 동의문 판. 추가만 하고 고치지 않는다</li>
+ *   <li>항목 5개(필수 3 · 선택 2)를 항목마다 기록한다: 동의 여부 · 시각 · 약관 판 · 처리방침 판 · 동의문 판. 추가만 하고 고치지 않는다.
+ *       「목표 계정 저장」은 12-18 에 빠졌다 — 지난 기록은 그대로 두고 새로 받지 않는다(ONB_009)</li>
  *   <li>필수 항목은 가입 때만 받고 바꿀 수 없다(바꾸려면 계정 삭제). 선택 항목은 언제든 켜고 끈다</li>
- *   <li>철회하면 그 동의로 저장한 데이터를 바로 지운다 — 목표 저장: 계정 목표 / 몸 정보: 몸 정보 · 칼로리 구간 / 광고성: 기록만</li>
+ *   <li>철회하면 그 동의로 저장한 데이터를 바로 지운다 — 몸 정보: 몸 정보 · 칼로리 구간 / 광고성: 기록만</li>
  *   <li>IP 는 원본 대신 SHA-256 해시</li>
  * </ul>
  */
@@ -48,21 +46,20 @@ public class ConsentService {
     private final ConsentRecordRepository recordRepository;
     private final PolicyRepository policyRepository;
     private final ConsentReader consentReader;
-    private final GoalService goalService;
     private final BodyProfileService bodyProfileService;
 
     public record Versions(String terms, String privacy) {}
 
     // ── 가입 (AuthService 가 부른다) ────────────────────────────────────────────────
 
-    /** 가입 동의 6항목을 한 번에 기록. 필수 항목 검사는 호출부(가입)가 먼저 한다. */
+    /** 가입 동의 5항목을 한 번에 기록. 필수 항목 검사는 호출부(가입)가 먼저 한다. */
     @Transactional
     public void recordSignup(Long userId, Map<ConsentItemCode, Boolean> agreements, Versions versions,
                              Map<ConsentItemCode, String> documentVersions, String ip, String userAgent) {
         LocalDateTime now = LocalDateTime.now();
         String ipHash = sha256(ip);
         List<ConsentRecord> rows = new ArrayList<>();
-        for (ConsentItemCode item : ConsentItemCode.values()) {
+        for (ConsentItemCode item : ConsentItemCode.active()) {
             boolean agreed = Boolean.TRUE.equals(agreements.get(item));
             rows.add(ConsentRecord.of(userId, item, agreed, versions.terms(), versions.privacy(),
                     documentVersions == null ? null : documentVersions.get(item), ipHash, userAgent, now));
@@ -99,8 +96,6 @@ public class ConsentService {
             throw new CustomException(ErrorCode.BAD_REQUEST, "agreed(true · false)는 필수입니다.");
         }
         boolean agreed = req.agreed();
-        GoalType goal = agreed && item == ConsentItemCode.GOAL_ACCOUNT && req.goal() != null && !req.goal().isBlank()
-                ? GoalType.from(req.goal()) : null;                     // 허용값 외 400 — 기록 전에 검사
 
         boolean now = consentReader.isAgreed(userId, item);
         if (now != agreed) {
@@ -109,18 +104,9 @@ public class ConsentService {
                     blankToNull(req.documentVersion()), sha256(actor.ipAddress()), userAgent, LocalDateTime.now()));
         }
 
-        Owner owner = Owner.ofUser(userId);
-        if (!agreed) {
-            switch (item) {
-                case GOAL_ACCOUNT -> goalService.clearSavedGoal(owner);      // 기기 목표는 기기에 남는다
-                case BODY_PROFILE -> bodyProfileService.deleteFor(userId);  // 칼로리 구간은 기본 2,000 으로
-                default -> { }
-            }
-        } else {
-            if (goal != null) goalService.changeGoal(owner, goal);
-            if (item == ConsentItemCode.BODY_PROFILE && req.bodyProfile() != null) {
-                bodyProfileService.saveFor(userId, req.bodyProfile());
-            }
+        if (item == ConsentItemCode.BODY_PROFILE) {
+            if (!agreed) bodyProfileService.deleteFor(userId);                       // 칼로리 구간은 기본 2,000 으로
+            else if (req.bodyProfile() != null) bodyProfileService.saveFor(userId, req.bodyProfile());
         }
         return response(userId);
     }
@@ -131,7 +117,7 @@ public class ConsentService {
     public ConsentItemsResponse items() {
         Versions v = currentVersions();
         List<ConsentItemsResponse.Item> items = new ArrayList<>();
-        for (ConsentItemCode c : ConsentItemCode.values()) items.add(new ConsentItemsResponse.Item(c.name(), c.label(), c.required()));
+        for (ConsentItemCode c : ConsentItemCode.active()) items.add(new ConsentItemsResponse.Item(c.name(), c.label(), c.required()));
         return new ConsentItemsResponse(v.terms(), v.privacy(), items);
     }
 
@@ -146,7 +132,7 @@ public class ConsentService {
     private ConsentsResponse response(Long userId) {
         Map<ConsentItemCode, ConsentRecord> latest = consentReader.latest(userId);
         List<ConsentsResponse.Item> items = new ArrayList<>();
-        for (ConsentItemCode c : ConsentItemCode.values()) {
+        for (ConsentItemCode c : ConsentItemCode.active()) {
             ConsentRecord r = latest.get(c);
             items.add(new ConsentsResponse.Item(c.name(), c.label(), c.required(), r != null && r.isAgreed(),
                     r == null ? null : r.getCreatedAt(), r == null ? null : r.getTermsVersion(),

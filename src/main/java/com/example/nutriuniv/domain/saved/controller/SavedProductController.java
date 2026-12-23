@@ -37,13 +37,16 @@ public class SavedProductController {
     // POST /me/saved-products/{productId}
     @Operation(summary = "제품 저장",
             description = "재저장은 200 멱등. 상한 200개 초과 409 SAVE_LIMIT_EXCEEDED, 없는 제품 404 PRODUCT_NOT_FOUND. " +
-                    "로그인도 기기 ID 도 없으면 400 ANONYMOUS_ID_REQUIRED. 동의는 필요 없습니다.")
+                    "로그인도 기기 ID 도 없으면 400 ANONYMOUS_ID_REQUIRED. 동의는 필요 없습니다. " +
+                    "「저장을 풀었어요」 토스트의 [되돌리기]는 restore=true 로 부르면 저장 시각을 풀기 전 값으로 되돌려 목록 원래 자리에 둡니다" +
+                    "(푼 지 10분 안 · 지나면 맨 앞으로 · COMP_006).")
     @PostMapping("/me/saved-products/{productId}")
     public ResponseEntity<CommonResponse<SaveResultResponse>> save(
             Actor actor,
-            @Parameter(description = "제품 ID") @PathVariable Long productId) {
+            @Parameter(description = "제품 ID") @PathVariable Long productId,
+            @Parameter(description = "되돌리기로 다시 저장할 때 true — 원래 자리로") @RequestParam(defaultValue = "false") boolean restore) {
 
-        return ResponseEntity.ok(CommonResponse.success(savedProductService.save(actor, productId)));
+        return ResponseEntity.ok(CommonResponse.success(savedProductService.save(actor, productId, restore)));
     }
 
     // DELETE /me/saved-products/{productId}

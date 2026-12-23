@@ -83,4 +83,15 @@ class ListSortTest {
         assertFalse(ListSort.POPULAR.personal());
         assertFalse(ListSort.RECOMMENDED.byNutrient());
     }
+
+    @Test
+    void 영양소_정렬은_점수_제외_카드도_값_순서에_끼운다() {
+        String order = ListSort.PROTEIN_HIGH.orderBy();
+        assertTrue(order.startsWith("(pn.protein_per_100g IS NULL OR (pg.score IS NULL AND NOT " + ListSort.SCORE_EXCLUDED + ")), "),
+                "값이 없거나, 등급이 없는데 점수 제외도 아니면 맨 뒤");
+        assertTrue(order.contains("pn.protein_per_100g DESC, pg.score DESC NULLS LAST, p.name, p.id"), "값이 같으면 점수(점수 제외는 뒤) → 이름");
+        assertTrue(ListSort.SUGAR_LOW.orderBy().contains("pn.sugar_per_100g ASC"));
+        assertTrue(ListSort.SCORE_EXCLUDED.contains("is_score_excluded"));
+        assertTrue(ListSort.PROTEIN_HIGH.byNutrient());
+    }
 }

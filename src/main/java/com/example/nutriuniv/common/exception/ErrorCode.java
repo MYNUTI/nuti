@@ -29,7 +29,6 @@ public enum ErrorCode {
     // 403 Forbidden
     FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
     // 몸 정보처럼 따로 동의를 받아야 하는 기능 — 클라이언트가 동의 화면을 띄운다
-    GOAL_CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "목표 계정 저장 동의가 필요합니다."),
     BODY_CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "몸 정보 수집·이용 동의가 필요합니다."),
 
     // 404 Not Found

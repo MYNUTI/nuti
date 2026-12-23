@@ -15,7 +15,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *   <li>goals: 두 목표의 점수 · 등급. 점수가 없는 제품은 빈 배열(카드는 「점수 없음」)</li>
  *   <li>tags: 요청한 목표 기준 카드 태그 글(최대 3개 · 좋은 점 먼저, 아쉬운 점 1개는 맨 뒤 · SRCH_001)</li>
  *   <li>tagDetails: tags 와 같은 순서로 태그마다 GOOD(좋은 점) | BAD(아쉬운 점)</li>
- *   <li>sortValue: 영양소 정렬일 때만 — 카드 태그 자리에 tags 대신 이 값 하나(「100g당 단백질 21g」)를 보인다 (SRCH_007 · 피그마 2-2 점수 순위(단백질 많은 순))</li>
+ *   <li>sortValue: 영양소 정렬일 때만 — 카드 태그 첫 줄은 이 값(「100g당 단백질 21g」), 둘째 줄은 원래 tags 를 한 줄에 들어가는 만큼
+ *       (줄일 때는 GOOD 부터 빼고 BAD 는 남김 · 12-18). 점수를 매기지 않는 카테고리 카드도 이 값이 온다 — 둘째 줄은 「점수를 매기지 않아요」(12-19)
+ *       (SRCH_001 · SRCH_007 · 피그마 2-2 점수 순위(단백질 많은 순))</li>
  *   <li>better: 그 목표에서 같은 중분류에 더 맞는 제품이 있는지 (기록 · 즐겨찾기 · 결과에서만)</li>
  * </ul>
  */
@@ -29,7 +31,8 @@ public record ProductCard(
         List<GoalGrade> goals,
         List<String> tags,
         List<Tag> tagDetails,
-        @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL) SortValue sortValue,
+        @Schema(nullable = true, description = "영양소 정렬일 때만. 카드 태그 첫 줄 = text, 둘째 줄 = 원래 tags(한 줄 분량 · BAD 는 남김). 점수 제외 카드도 옴")
+        @JsonInclude(JsonInclude.Include.NON_NULL) SortValue sortValue,
         @Schema(nullable = true) @JsonInclude(JsonInclude.Include.NON_NULL) BetterChoice better,
         boolean saved
 ) {

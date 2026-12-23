@@ -24,7 +24,7 @@ import java.util.Optional;
  * <ul>
  *   <li>기기 ID 는 기기가 만든 값이라 서버에 등록돼 있지 않아도 그 ID 소유의 기록을 그대로 옮긴다</li>
  *   <li>저장: 계정에 같은 제품이 있으면 건너뛰고(기기 행 삭제) 없으면 계정으로 이관</li>
- *   <li>목표: 「목표 계정 저장」에 동의한 계정이고 계정에 목표가 없을 때만 이관. 동의가 없으면 서버의 기기 목표 행을 지운다(목표는 기기에만)</li>
+ *   <li>목표: 계정에 목표가 없으면 기기 목표를 계정으로 이관(동의 없이 · 12-18 ONB_009). 계정에 있으면 기기 목표 행을 지운다</li>
  *   <li>분석 요청 · 제보 · 최근 본 제품 · 웹 푸시 구독: 기록 전체를 계정으로(구독은 병합 건수에 세지 않는다)</li>
  *   <li>옮긴 뒤 기기·계정 연결을 anonymous_users 에 남긴다(같은 기기면 마지막 계정으로 덮음)</li>
  * </ul>
@@ -55,10 +55,9 @@ public class AnonymousMergeService {
     /** anonymousId 는 ActorArgumentResolver 가 UUID 모양만 통과시킨 값(없으면 null). */
     /**
      * 로그인 트랜잭션과 따로 커밋한다 — 옮기다 실패해도 로그인은 끝나고 다음 로그인 때 다시 옮긴다(ACCT_005).
-     * goalConsented: 「목표 계정 저장」 동의 여부(가입 중에는 동의 기록이 아직 커밋 전이라 호출부가 넘긴다).
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public MergeResult merge(String anonymousId, User user, boolean goalConsented) {
+    public MergeResult merge(String anonymousId, User user) {
         if (anonymousId == null || anonymousId.isBlank()) {
             return MergeResult.NONE;
         }
@@ -76,11 +75,11 @@ public class AnonymousMergeService {
             }
         }
 
-        // 2) 목표 — 「목표 계정 저장」 동의 + 계정에 목표가 없을 때만
+        // 2) 목표 — 계정에 목표가 없을 때만 기기 목표를 계정으로(동의 없이 · 12-18 ONB_009). 있으면 계정 목표가 이긴다
         int goals = 0;
         Optional<UserGoal> anonGoal = userGoalRepository.findByAnonymousId(anonymousId);
         if (anonGoal.isPresent()) {
-            if (!goalConsented || userGoalRepository.findByUserId(userId).isPresent()) {
+            if (userGoalRepository.findByUserId(userId).isPresent()) {
                 userGoalRepository.delete(anonGoal.get());
             } else {
                 anonGoal.get().transferTo(userId);
