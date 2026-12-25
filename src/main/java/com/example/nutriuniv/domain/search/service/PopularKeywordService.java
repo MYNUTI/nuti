@@ -1,5 +1,6 @@
 package com.example.nutriuniv.domain.search.service;
 
+import com.example.nutriuniv.domain.logging.repository.TeamTraffic;
 import com.example.nutriuniv.domain.search.dto.PopularKeywordResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,6 +23,7 @@ import java.util.List;
  *   <li>대소문자 · 앞뒤 공백만 다른 말은 하나로 묶고, 가장 많이 쓴 모양으로 보인다</li>
  *   <li>결과가 0건이던 검색은 세지 않는다(눌러도 결과가 없는 말이 오르지 않게)</li>
  *   <li>{@value #MIN_SEARCHERS}명 미만이 찾은 말은 올리지 않는다(한 사람의 검색이 남에게 보이지 않게)</li>
+ *   <li>팀 시험 기기와 관리자 계정의 검색은 세지 않는다({@link TeamTraffic})</li>
  *   <li>급상승 검색어는 출시 때 숨긴다(11-11) — 여기서 만들지 않는다</li>
  * </ul>
  * 셀 기간 · 최소 검색 수 · 갱신 주기는 명세에서 결정 대기라 상수로 둔다.
@@ -35,14 +37,15 @@ public class PopularKeywordService {
     static final int WINDOW_DAYS = 7;
     static final int MIN_SEARCHERS = 3;
 
-    private static final String SQL = """
-            SELECT MODE() WITHIN GROUP (ORDER BY TRIM(s.keyword)) AS keyword
-            FROM search_logs s
-            WHERE s.searched_at >= ? AND s.searched_at < ? AND s.result_count > 0 AND TRIM(s.keyword) <> ''
-            GROUP BY LOWER(TRIM(s.keyword))
-            HAVING COUNT(DISTINCT COALESCE('u' || s.user_id, 'a' || s.anonymous_id, 's' || s.session_id)) >= ?
-            ORDER BY COUNT(DISTINCT COALESCE('u' || s.user_id, 'a' || s.anonymous_id, 's' || s.session_id)) DESC,
-                     COUNT(*) DESC, LOWER(TRIM(s.keyword))
+    static final String SQL = """
+            SELECT MODE() WITHIN GROUP (ORDER BY TRIM(l.keyword)) AS keyword
+            FROM search_logs l
+            WHERE l.searched_at >= ? AND l.searched_at < ? AND l.result_count > 0 AND TRIM(l.keyword) <> ''
+            """ + TeamTraffic.EXCLUDE + """
+            GROUP BY LOWER(TRIM(l.keyword))
+            HAVING COUNT(DISTINCT COALESCE('u' || l.user_id, 'a' || l.anonymous_id, 's' || l.session_id)) >= ?
+            ORDER BY COUNT(DISTINCT COALESCE('u' || l.user_id, 'a' || l.anonymous_id, 's' || l.session_id)) DESC,
+                     COUNT(*) DESC, LOWER(TRIM(l.keyword))
             LIMIT ?
             """;
 

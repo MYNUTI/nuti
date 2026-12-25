@@ -3,11 +3,10 @@ package com.example.nutriuniv.domain.admin.service;
 import com.example.nutriuniv.common.exception.CustomException;
 import com.example.nutriuniv.common.exception.ErrorCode;
 import com.example.nutriuniv.domain.admin.dto.*;
+import com.example.nutriuniv.domain.admin.repository.AdminMetricsRepository;
 import com.example.nutriuniv.domain.category.repository.CategoryRepository;
 import com.example.nutriuniv.domain.coupang.repository.CoupangDailyReportRepository;
 import com.example.nutriuniv.domain.coupang.repository.CoupangLinkRepository;
-import com.example.nutriuniv.domain.logging.repository.ProductViewLogRepository;
-import com.example.nutriuniv.domain.logging.repository.SearchLogRepository;
 import com.example.nutriuniv.domain.logging.repository.VisitSessionRepository;
 import com.example.nutriuniv.domain.product.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
@@ -32,8 +31,7 @@ public class AdminStatsService {
     private final CategoryRepository categoryRepository;
     private final CoupangLinkRepository coupangLinkRepository;
     private final CoupangDailyReportRepository coupangDailyReportRepository;
-    private final ProductViewLogRepository productViewLogRepository;
-    private final SearchLogRepository searchLogRepository;
+    private final AdminMetricsRepository adminMetricsRepository;
     private final VisitSessionRepository visitSessionRepository;
 
     // ── GET /admin/dashboard ──────────────────────────────────────────────────────
@@ -86,7 +84,7 @@ public class AdminStatsService {
         LocalDateTime start = range[0].atStartOfDay();
         LocalDateTime end = range[1].plusDays(1).atStartOfDay();
 
-        return productViewLogRepository.findDailyStats(start, end).stream()
+        return adminMetricsRepository.dailyViews(start, end).stream()
                 .map(row -> AdminViewStatResponse.builder()
                         .date(row.date())
                         .viewCount(row.viewCount())
@@ -103,7 +101,7 @@ public class AdminStatsService {
         LocalDateTime start = range[0].atStartOfDay();
         LocalDateTime end = range[1].plusDays(1).atStartOfDay();
 
-        return searchLogRepository.findDailyStats(start, end).stream()
+        return adminMetricsRepository.dailySearches(start, end).stream()
                 .map(row -> AdminSearchStatResponse.builder()
                         .date(row.date())
                         .searchCount(row.searchCount())

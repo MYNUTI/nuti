@@ -1,10 +1,14 @@
 package com.example.nutriuniv.domain.admin.repository;
 
+import com.example.nutriuniv.domain.logging.dto.DailySearchStat;
+import com.example.nutriuniv.domain.logging.dto.DailyViewStat;
+import com.example.nutriuniv.domain.logging.repository.TeamTraffic;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,26 +30,57 @@ public class AdminMetricsRepository {
     /**
      * 모수 = 0~6일차에 유효 방문한 기기(익명 ID) 중 첫 방문이 [from, to) 인 기기.
      * 재방문 = 그중 7~27일차에 유효 방문 1회 이상. v3 부터 기기 ID 는 동의 없이 쓰므로 모든 기기를 센다(헤더는 UUID 모양만 받는다).
+     * 팀 시험 기기 · 관리자 계정은 뺀다({@link TeamTraffic}).
      */
     public RetentionCounts retention(LocalDateTime fromInclusive, LocalDateTime toExclusive) {
         String sql = """
                 SELECT COUNT(DISTINCT base.anonymous_id) AS base_count,
                        COUNT(DISTINCT ret.anonymous_id)  AS revisit_count
                 FROM (
-                    SELECT v.anonymous_id, MIN(v.session_start) AS first_start
-                    FROM   visit_sessions v
-                    WHERE  v.qualified = TRUE AND v.days_since_first BETWEEN 0 AND 6
-                    GROUP BY v.anonymous_id
+                    SELECT l.anonymous_id, MIN(l.session_start) AS first_start
+                    FROM   visit_sessions l
+                    WHERE  l.qualified = TRUE AND l.days_since_first BETWEEN 0 AND 6
+                """ + TeamTraffic.EXCLUDE + """
+                    GROUP BY l.anonymous_id
                 ) base
                 LEFT JOIN (
-                    SELECT DISTINCT anonymous_id
-                    FROM   visit_sessions
-                    WHERE  qualified = TRUE AND days_since_first BETWEEN 7 AND 27
+                    SELECT DISTINCT l.anonymous_id
+                    FROM   visit_sessions l
+                    WHERE  l.qualified = TRUE AND l.days_since_first BETWEEN 7 AND 27
+                """ + TeamTraffic.EXCLUDE + """
                 ) ret ON ret.anonymous_id = base.anonymous_id
                 WHERE  base.first_start >= ? AND base.first_start < ?
                 """;
         return jdbcTemplate.queryForObject(sql, (rs, i) -> new RetentionCounts(rs.getLong("base_count"), rs.getLong("revisit_count")),
                 Timestamp.valueOf(fromInclusive), Timestamp.valueOf(toExclusive));
+    }
+
+    /** 일별 조회수 · 고유 제품 수 [start, end). 팀 시험 기기 · 관리자 계정은 뺀다. */
+    public List<DailyViewStat> dailyViews(LocalDateTime start, LocalDateTime end) {
+        String sql = """
+                SELECT CAST(l.created_at AS date) AS d, COUNT(*) AS cnt, COUNT(DISTINCT l.product_id) AS uniq
+                FROM   product_view_logs l
+                WHERE  l.created_at >= ? AND l.created_at < ?
+                """ + TeamTraffic.EXCLUDE + """
+                GROUP BY CAST(l.created_at AS date)
+                ORDER BY d
+                """;
+        return jdbcTemplate.query(sql, (rs, i) -> new DailyViewStat(rs.getObject("d", LocalDate.class), rs.getLong("cnt"), rs.getLong("uniq")),
+                Timestamp.valueOf(start), Timestamp.valueOf(end));
+    }
+
+    /** 일별 검색수 · 고유 검색어 수 [start, end). 팀 시험 기기 · 관리자 계정은 뺀다. */
+    public List<DailySearchStat> dailySearches(LocalDateTime start, LocalDateTime end) {
+        String sql = """
+                SELECT CAST(l.searched_at AS date) AS d, COUNT(*) AS cnt, COUNT(DISTINCT l.keyword) AS uniq
+                FROM   search_logs l
+                WHERE  l.searched_at >= ? AND l.searched_at < ?
+                """ + TeamTraffic.EXCLUDE + """
+                GROUP BY CAST(l.searched_at AS date)
+                ORDER BY d
+                """;
+        return jdbcTemplate.query(sql, (rs, i) -> new DailySearchStat(rs.getObject("d", LocalDate.class), rs.getLong("cnt"), rs.getLong("uniq")),
+                Timestamp.valueOf(start), Timestamp.valueOf(end));
     }
 
     public DataTotals totals() {
