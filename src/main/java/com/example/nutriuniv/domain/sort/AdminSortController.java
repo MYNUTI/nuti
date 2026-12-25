@@ -79,7 +79,7 @@ public class AdminSortController {
     }
 
     @Operation(summary = "팀 시험 기기 더하기",
-            description = "기기 익명 ID(X-Anonymous-Id, UUID)를 넣으면 다음 새벽 계산부터 내 기록 · 인기 집계에서 뺍니다. 이미 있으면 메모만 바꿉니다.")
+            description = "기기 익명 ID(X-Anonymous-Id, UUID)를 넣으면 다음 새벽 계산부터 내 기록 · 인기 집계에서 뺍니다. 인기 검색어는 다음 정각부터, 관리자 조회 · 검색 · 재방문 통계는 바로 뺍니다(지난 기록 포함). 이미 있으면 메모만 바꿉니다.")
     @PostMapping("/admin/sort/excluded-devices")
     public ResponseEntity<CommonResponse<Void>> addDevice(@RequestBody ExcludedDevice req) {
         String id = req == null || req.anonymousId() == null ? "" : req.anonymousId().trim();

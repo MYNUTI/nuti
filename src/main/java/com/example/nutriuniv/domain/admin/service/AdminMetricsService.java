@@ -67,7 +67,7 @@ public class AdminMetricsService {
                         .sessionTimeoutMin(30)
                         .validVisit("한 세션에 검색 또는 제품 조회 1회 이상 (링크 클릭·필터 제외)")
                         .window("첫 방문일 0일차, 날짜가 바뀌면 +1 (KST). 0~6일차 방문자가 모수, 7~27일차 1회 이상이면 재방문")
-                        .population("모든 기기 — 기기가 만든 익명 ID(UUID) 단위. v3 부터 동의 없이 ID 를 쓰므로 둘러보고 나간 기기도 모수에 든다")
+                        .population("모든 기기 — 기기가 만든 익명 ID(UUID) 단위. v3 부터 동의 없이 ID 를 쓰므로 둘러보고 나간 기기도 모수에 든다. 팀 시험 기기와 관리자 계정은 뺀다")
                         .changedAt(definitionChangedAt)
                         .build())
                 .build();
