@@ -23,6 +23,14 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     @Query("SELECT b.product FROM ProductBarcode b WHERE b.barcode = :barcode ORDER BY b.product.id")
     List<Product> findByBarcode(@Param("barcode") String barcode);
 
+    // 쿠팡 자동 연결 — 함량만 다른 형제 제품의 이름 (CoupangMatchRules.hasContentSibling).
+    // pattern 은 「%조회 글자%」(CoupangMatchRules.siblingProbe — 띄어쓰기를 뗀 이름의 한글 덩어리), 이스케이프 문자는 !
+    @Query("SELECT p.name FROM Product p WHERE p.id <> :id AND p.brand = :brand AND lower(replace(p.name, ' ', '')) LIKE :pattern ESCAPE '!'")
+    List<String> findNamesForContentSibling(@Param("id") Long id, @Param("brand") Brand brand, @Param("pattern") String pattern);
+
+    @Query("SELECT p.name FROM Product p WHERE p.id <> :id AND p.brand IS NULL AND p.maker = :maker AND lower(replace(p.name, ' ', '')) LIKE :pattern ESCAPE '!'")
+    List<String> findNamesForContentSiblingByMaker(@Param("id") Long id, @Param("maker") String maker, @Param("pattern") String pattern);
+
     // 부팅 시 status 백필 필요 여부
     long countByStatusIsNull();
 

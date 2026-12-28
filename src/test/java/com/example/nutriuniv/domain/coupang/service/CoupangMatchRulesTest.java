@@ -223,6 +223,66 @@ class CoupangMatchRulesTest {
     }
 
     @Test
+    void 우리_제품이_쿠팡_상품의_구성품이면_잇지_않는다() {
+        Subject sauce = new Subject("가나다 꿔바로우소스", "가나다", null);
+        // 쿠팡 것은 소스가 딸린 꿔바로우 — 「증정」은 판매 표식이라 뒤에서 지워지므로 판정 처음에 본다
+        for (String name : List.of("가나다 꿔바로우 600g (소스포함)", "가나다 꿔바로우 600g (소스증정)", "가나다 꿔바로우 600g 소스 동봉")) {
+            Verdict v = decide(sauce, food(name)).verdict();
+            assertTrue(v == Verdict.NONE || v == Verdict.REVIEW, name + " → " + v);
+        }
+        assertEquals('E', CoupangMatchRules.judge(sauce, "가나다 꿔바로우 600g (소스증정)").label());
+        // 우리 것이 꿔바로우(소스 아님)면 「소스포함」은 구성품 설명일 뿐이다
+        Subject dish = new Subject("가나다 꿔바로우", "가나다", null);
+        assertNull(CoupangMatchRules.componentOfOurs(dish, "가나다 꿔바로우 600g (소스포함)"));
+    }
+
+    @Test
+    void 함량_표기의_재료와_숫자를_읽는다() {
+        assertEquals(java.util.Set.of("커피원두:12"), CoupangMatchRules.noteContents("가나다 커피빈 초콜릿 (커피원두 12% 함유)"));
+        assertEquals(java.util.Set.of("커피원두:12"), CoupangMatchRules.noteContents("가나다 커피빈 초콜릿(커피원두12%함유)"));
+        assertEquals(java.util.Set.of("라즈베리:50.2", "스테비올배당체:0.02"), CoupangMatchRules.noteContents("가나다 잼(라즈베리50.2%, 스테비올배당체0.02%)"));
+        assertTrue(CoupangMatchRules.noteContents("가나다 우유 저지방 2%").isEmpty());
+        assertEquals("가나다커피빈초콜릿", CoupangMatchRules.siblingProbe("가나다 커피빈 초콜릿 (커피원두 12% 함유)"));
+        assertEquals("초콜릿", CoupangMatchRules.siblingProbe("ＡＢＣ 초콜릿 (원두12%)"));
+        assertNull(CoupangMatchRules.siblingProbe("가나다 커피빈 초콜릿"));
+        // 재료 이름이 없으면 몇째 숫자인지로 짝을 짓는다
+        assertEquals(java.util.Set.of("#0:70", "#1:30"), CoupangMatchRules.noteContents("가나다 과일퓨레 (70%, 30%)"));
+        assertEquals("가나다 커피빈 초콜릿", CoupangMatchRules.notePrefix("가나다 커피빈 초콜릿 (커피원두 12% 함유)"));
+        assertNull(CoupangMatchRules.notePrefix("가나다 커피빈 초콜릿"));
+    }
+
+    @Test
+    void 함량만_다른_형제가_있으면_자동_연결하지_않는다() {
+        String a = "가나다 커피빈 초콜릿 (커피원두 12% 함유)";
+        assertTrue(CoupangMatchRules.hasContentSibling(a, List.of("가나다 커피빈 초콜릿 (볶은커피원두 10% 함유)")));
+        // 띄어쓰기만 다른 같은 표기 · 함량 표기 없는 같은 제품 · 이름이 다른 제품은 형제가 아니다
+        assertFalse(CoupangMatchRules.hasContentSibling(a, List.of("가나다 커피빈 초콜릿(커피원두12%함유)", "가나다 커피빈 초콜릿", "가나다 커피빈 초콜릿 바 (커피원두 30% 함유)")));
+        assertFalse(CoupangMatchRules.hasContentSibling("가나다 커피빈 초콜릿", List.of(a)));
+        // 재료와 숫자를 짝으로 본다 — 숫자 묶음이 같아도 재료별 함량이 다르면 형제, 적은 순서만 다르면 형제 아님
+        String fruit = "가나다 과일퓨레 (사과70%, 배30%)";
+        assertTrue(CoupangMatchRules.hasContentSibling(fruit, List.of("가나다 과일퓨레 (사과30%, 배70%)")));
+        assertFalse(CoupangMatchRules.hasContentSibling(fruit, List.of("가나다 과일퓨레 (배30%, 사과70%)")));
+        // 재료 이름이 없는 함량은 적은 순서가 다르면 형제, 같으면 형제 아님
+        assertTrue(CoupangMatchRules.hasContentSibling("가나다 과일퓨레 (70%,30%)", List.of("가나다 과일퓨레 (30%,70%)")));
+        assertFalse(CoupangMatchRules.hasContentSibling("가나다 과일퓨레 (70%,30%)", List.of("가나다 과일퓨레 (70%, 30%)")));
+        // 띄어쓰기 · 전각이 달라도 같은 이름이면 형제로 보고, 조회 글자로도 가져온다
+        assertTrue(CoupangMatchRules.hasContentSibling(a, List.of("가나다 커피빈초콜릿 (원두10%)")));
+        assertTrue(CoupangMatchRules.siblingKey("가나다 커피빈초콜릿 (원두10%)").contains(CoupangMatchRules.siblingProbe(a)));
+        String wide = "ＡＢＣ 초콜릿 (원두12%)";
+        assertTrue(CoupangMatchRules.hasContentSibling(wide, List.of("ABC초콜릿 (원두10%)")));
+        assertTrue(CoupangMatchRules.siblingKey("ABC초콜릿 (원두10%)").contains(CoupangMatchRules.siblingProbe(wide)));
+        // 한글이 없는 이름은 조회 글자가 비어 같은 브랜드 제품을 모두 가져오고, 전각 · 반각이 달라도 형제로 본다
+        assertEquals("", CoupangMatchRules.siblingProbe("ＡＢＣ (원두12%)"));
+        assertTrue(CoupangMatchRules.hasContentSibling("ＡＢＣ (원두12%)", List.of("ABC (원두10%)", "ＡＢＣ 바 (원두10%)")));
+        Choice<Candidate> c = decide(STEAK, food("가나다 닭가슴살 스테이크"));
+        assertEquals(Verdict.OTHER, c.verdict());
+        Choice<Candidate> held = CoupangMatchRules.holdContentSibling(c);
+        assertEquals(Verdict.REVIEW, held.verdict());
+        assertTrue(held.reason().startsWith("CONTENT_SIBLING"), held.reason());
+        assertEquals(Verdict.NONE, CoupangMatchRules.holdContentSibling(Choice.<Candidate>none()).verdict());
+    }
+
+    @Test
     void 검색어_순서대로_보고_고른_후보의_검색어를_돌려준다() {
         Choice<Candidate> c = CoupangMatchRules.decide(STEAK, List.of(
                 new Search<>("가나다 닭가슴살 스테이크", List.of(food("가나다 닭가슴살 소시지"))),

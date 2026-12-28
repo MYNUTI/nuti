@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -50,6 +51,9 @@ class CoupangMatchRulesReplayTest {
         List<String> lines = new ArrayList<>();
         lines.add("id\tverdict\tcoupang_product_id\titem_id\treason\tkeyword\tmain_keywords\tfallback_keyword");
         Map<Verdict, Integer> count = new EnumMap<>(Verdict.class);
+        // 함량 형제 확인 — 서버는 DB 의 같은 브랜드(없으면 같은 제조사) 제품을 보지만, 재현에서는 재현 자료 안의 제품만 본다
+        Map<String, List<String>> family = new HashMap<>();
+        for (JsonNode p : root) family.computeIfAbsent(familyKey(p), k -> new ArrayList<>()).add(p.path("name").asText());
         for (JsonNode p : root) {
             Subject s = new Subject(p.path("name").asText(), blankToNull(p.path("brand").asText()), blankToNull(p.path("maker").asText()));
             List<Search<Item>> main = new ArrayList<>();
@@ -70,6 +74,13 @@ class CoupangMatchRulesReplayTest {
                 all.add(fallback);
                 choice = CoupangMatchRules.decide(s, all, CANDIDATE);
             }
+            String probe = CoupangMatchRules.siblingProbe(s.name());
+            if (probe != null && familyKey(p) != null) {
+                // 서버 조회와 같은 형식 — 띄어쓰기를 뗀 소문자 이름에 조회 글자가 든 같은 브랜드(없으면 같은 제조사) 제품
+                List<String> sib = family.get(familyKey(p)).stream()
+                        .filter(n -> !n.equals(s.name()) && CoupangMatchRules.siblingKey(n).contains(probe)).toList();
+                if (CoupangMatchRules.hasContentSibling(s.name(), sib)) choice = CoupangMatchRules.holdContentSibling(choice);
+            }
             Keywords k = CoupangMatchRules.keywords(s);
             Item it = choice.item();
             lines.add(String.join("\t", p.path("id").asText(), choice.verdict().name(),
@@ -81,6 +92,13 @@ class CoupangMatchRulesReplayTest {
         Files.write(out, lines, StandardCharsets.UTF_8);
         System.out.println("[CoupangMatchRulesReplay] 제품 " + (lines.size() - 1) + " · " + count + " → " + out.toAbsolutePath());
         assertFalse(count.isEmpty());
+    }
+
+    private static String familyKey(JsonNode p) {
+        String brand = blankToNull(p.path("brand").asText());
+        if (brand != null) return "b:" + brand;
+        String maker = blankToNull(p.path("maker").asText());
+        return maker == null ? null : "m:" + maker;
     }
 
     private static String blankToNull(String s) {
