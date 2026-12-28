@@ -181,6 +181,9 @@ public class AdminCoupangService {
             errors += searchInto(searcher, keywords.fallback(), searches, landing, logTag, product.getId());
             choice = CoupangMatchRules.decide(subject, searches, AdminCoupangService::candidateOf);
         }
+        if ((choice.verdict() == Verdict.SAME || choice.verdict() == Verdict.OTHER) && hasContentSibling(product)) {
+            choice = CoupangMatchRules.holdContentSibling(choice);
+        }
         if (choice.verdict() == Verdict.NONE) {
             link.syncFailed();
             log.warn("[{}] productId={} — 같은 상품 못 찾음(결과 있는 검색어 {} · 쿠팡 오류 {}번)",
@@ -203,6 +206,27 @@ public class AdminCoupangService {
         log.info("[{}] productId={} — {} ({}, keyword='{}', 쿠팡='{}')",
                 logTag, product.getId(), choice.verdict(), choice.reason(), choice.keyword(), c.getProductName());
         return choice.verdict();
+    }
+
+    /**
+     * 함량만 다른 형제 제품이 DB 에 있나 — 이름에 함량 표기가 있는 제품만 찾아본다(같은 브랜드 · 브랜드가 없으면 같은 제조사).
+     * 있으면 쿠팡 상품명으로는 어느 판인지 못 가리므로 자동 연결하지 않고 확인 대기로 둔다.
+     */
+    private boolean hasContentSibling(Product product) {
+        // 조회 글자는 함량 표기 앞 이름의 가장 긴 한글 덩어리 — 띄어쓰기 · 전각 · 대소문자가 달라도 형제를 가져오고, 정확한 비교는 hasContentSibling 이 한다.
+        // 한글이 없으면 빈 글자라 같은 브랜드(없으면 같은 제조사) 제품을 모두 가져온다
+        String probe = CoupangMatchRules.siblingProbe(product.getName());
+        if (probe == null) return false;
+        String pattern = "%" + probe.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        List<String> names;
+        if (product.getBrand() != null) {
+            names = productRepository.findNamesForContentSibling(product.getId(), product.getBrand(), pattern);
+        } else if (product.getMaker() != null && !product.getMaker().isBlank()) {
+            names = productRepository.findNamesForContentSiblingByMaker(product.getId(), product.getMaker(), pattern);
+        } else {
+            return false;
+        }
+        return CoupangMatchRules.hasContentSibling(product.getName(), names);
     }
 
     private static Subject subjectOf(Product product) {

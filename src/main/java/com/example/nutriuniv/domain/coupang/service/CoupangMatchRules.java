@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -93,7 +95,7 @@ public final class CoupangMatchRules {
     /** 크기 판 낱말 — 한쪽에만 있으면 같은 제품 다른 크기 */
     static final Set<String> SIZE_WORDS = Set.of("미니", "mini", "빅", "big", "대용량", "점보", "jumbo", "큰", "작은");
     /** 형태 낱말 — 다르면 다른 제품(봉지 ↔ 컵). 「봉지」는 라면 · 과자의 기본 형태라 넣지 않는다 */
-    static final Set<String> FORM_WORDS = Set.of("컵", "사발", "큰컵", "용기", "파우치", "스틱", "캔", "병", "액상", "분말", "가루");
+    static final Set<String> FORM_WORDS = Set.of("컵", "사발", "큰컵", "용기", "스틱", "캔", "병", "액상", "분말", "가루");
     /** 판매 표식 · 홍보 낱말 — 남은 글자에 있어도 제품을 바꾸지 않는다 */
     static final Set<String> MARKER_WORDS = Set.of(
             "냉동", "냉장", "실온", "상온", "개별포장", "낱개포장", "사무실", "탕비실", "간식", "국내산", "국산",
@@ -119,6 +121,25 @@ public final class CoupangMatchRules {
     /** 쿠팡 이름이 「우리 이름 끝 낱말 + 이 낱말」이면 그 음식이 아니라 소스 · 가루 제품일 수 있어 자동으로 잇지 않는다
      *  — 「가나 파스타 ↔ 가나 파스타 소스」 「단호박 수프 ↔ 단호박 수프 가루」(우리 이름에 이 낱말이 있으면 해당 없음) */
     static final Set<String> SAUCE_SUFFIX_WORDS = Set.of("소스", "드레싱", "시즈닝", "페이스트", "베이스", "육수", "믹스", "가루", "분말");
+    /** 쿠팡 이름 끝에 이 낱말만 더 붙었으면(「하리보 스타믹스 ↔ 하리보 스타믹스 젤리」) 판매자가 붙인 제품 종류로 보고 자동으로 잇는다.
+     *  SAUCE_SUFFIX_WORDS(소스 · 가루 …)는 넣지 않는다 — 그 음식이 아니라 소스 제품일 수 있다 */
+    /** 쿠팡 상품명 끝의 「포함 · 동봉」 — 앞의 유형 낱말이 제품이 아니라 딸린 구성품이라는 표시. */
+    static final Set<String> COMPONENT_WORDS = Set.of("포함", "동봉", "별첨", "증정");
+
+    static final Set<String> SUFFIX_TYPE_WORDS = Set.of(
+            "젤리", "구미", "잼", "캔디", "사탕", "과자", "쿠키", "음료", "차음료", "두유", "아이스크림", "시리얼", "수프", "스프",
+            "면", "파스타면", "국수", "라면", "봉지라면", "핫소스", "식초", "오일", "통조림", "밀키트");
+    /** 우리 이름의 영어 낱말이 쿠팡 이름에 한글로 적힌 것(「Real바 ↔ 리얼바」 「The미식 ↔ 더미식」) — 판정에서만, 낱말 앞머리만 */
+    private static final String[][] OUR_ALIASES = {{"real", "리얼"}, {"the", "더"}, {"organic", "오가닉"}, {"organic", "유기농"}};
+    /** 우리 이름에 붙은 원재료 함량 표기 — 제품 이름이 아니다(「(땅콩 99% 함유)」 「- 카레분말1%」 「천연향료(포도향) 0.02 %」) */
+    private static final Pattern NOTE_PAREN = Pattern.compile("\\([^()]*\\d\\s*%[^()]*\\)");
+    private static final Pattern NOTE_CONTAIN = Pattern.compile("[^\\s()]*\\d+(?:\\.\\d+)?\\s*%\\s*함유");
+    private static final Pattern NOTE_DASH = Pattern.compile("\\s+-\\s+[^-]*\\d\\s*%[^-]*$");
+    private static final Pattern NOTE_FLAVOR = Pattern.compile("천연향료\\s*(?:\\([^)]*\\))?\\s*\\d+(?:\\.\\d+)?\\s*%");
+    private static final Pattern NOTE_WORD = Pattern.compile("(?<=\\s)함유(?=\\s|$)");
+    private static final Pattern NOTE_NUM = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*%");
+    private static final Pattern HANGUL_RUN = Pattern.compile("[가-힣]+");
+
     /** 우리 이름에 판 낱말이 없을 때 기본 판으로 보는 낱말 */
     static final Set<String> DEFAULT_VARIANT = Set.of("오리지널", "original", "클래식", "classic");
     /** 같은 말 다른 표기 — 양쪽에 똑같이 */
@@ -227,6 +248,109 @@ public final class CoupangMatchRules {
 
     static String compact(String s) {
         return NOT_WORD.matcher(norm(s)).replaceAll("");
+    }
+
+    /** 우리 제품 이름에서 원재료 함량 표기를 뗀다. 괄호 밖의 「저지방 2%」처럼 판을 가르는 숫자는 남긴다. */
+    static String stripNotes(String name) {
+        if (name == null) return "";
+        String t = Normalizer.normalize(name, Normalizer.Form.NFKC);
+        t = NOTE_PAREN.matcher(t).replaceAll(" ");
+        t = NOTE_FLAVOR.matcher(t).replaceAll(" ");
+        t = NOTE_CONTAIN.matcher(t).replaceAll(" ");
+        t = NOTE_DASH.matcher(t).replaceAll(" ");
+        t = NOTE_WORD.matcher(t).replaceAll(" ");
+        return t.replaceAll("\\s+", " ").strip();
+    }
+
+    /**
+     * 이름의 함량 표기를 「재료:숫자」로 읽는다 — 「(커피원두 12% 함유)」 → [커피원두:12] · 「(사과70%, 배30%)」 → [배:30, 사과:70].
+     * 재료와 숫자를 짝으로 보므로 「사과70% · 배30%」와 「사과30% · 배70%」는 다르다. 띄어쓰기 · 적은 순서는 가리지 않는다.
+     * 재료 이름을 못 읽으면(「(70%, 30%)」) 재료 대신 몇째 숫자인지(#0 · #1 …)로 짝을 지어, 적은 순서가 다르면 다른 함량으로 본다.
+     * 함량 표기가 없으면 빈 집합. 괄호 밖 「저지방 2%」는 함량 표기가 아니다. 앞 표기가 잡은 글자는 지우고 다음 표기를 찾아 두 번 세지 않는다.
+     */
+    static Set<String> noteContents(String name) {
+        if (name == null) return Set.of();
+        String t = Normalizer.normalize(name, Normalizer.Form.NFKC);
+        Set<String> out = new TreeSet<>();
+        int pos = 0;
+        for (Pattern p : List.of(NOTE_PAREN, NOTE_FLAVOR, NOTE_CONTAIN, NOTE_DASH)) {
+            Matcher m = p.matcher(t);
+            while (m.find()) {
+                for (String piece : m.group().split("[,·/]")) {
+                    Matcher n = NOTE_NUM.matcher(piece);
+                    List<String> nums = new ArrayList<>();
+                    while (n.find()) nums.add(new BigDecimal(n.group(1)).stripTrailingZeros().toPlainString());
+                    if (nums.isEmpty()) continue;
+                    String what = compact(NOTE_NUM.matcher(piece).replaceAll(" ").replace("함유", " "));
+                    out.add((what.isEmpty() ? "#" + pos : what) + ":" + String.join("+", nums));
+                    pos++;
+                }
+            }
+            t = p.matcher(t).replaceAll(" ");
+        }
+        return out;
+    }
+
+    /**
+     * 함량 표기 앞의 이름 — 형제 제품을 DB 에서 찾을 때 LIKE 앞머리로 쓴다(「리얼얼스 커피빈 초콜릿 (커피원두 12% 함유)」 → 「리얼얼스 커피빈 초콜릿」).
+     * 함량 표기가 없거나 앞머리가 비면 null — 그때는 형제를 찾지 않는다.
+     */
+    public static String notePrefix(String name) {
+        if (noteContents(name).isEmpty()) return null;
+        String t = Normalizer.normalize(name, Normalizer.Form.NFKC);
+        int cut = t.length();
+        for (Pattern p : List.of(NOTE_PAREN, NOTE_FLAVOR, NOTE_CONTAIN, NOTE_DASH)) {
+            Matcher m = p.matcher(t);
+            if (m.find()) cut = Math.min(cut, m.start());
+        }
+        String head = t.substring(0, cut).strip();
+        return head.isEmpty() ? null : head;
+    }
+
+    /**
+     * 형제 제품을 DB 에서 찾을 때 쓰는 조회 글자 — {@link #notePrefix} 에서 띄어쓰기를 뗀 뒤 가장 긴 한글 덩어리(두 글자 이상).
+     * 조회는 같은 브랜드(없으면 같은 제조사) 안에서 띄어쓰기를 뗀 이름에 이 글자가 든 제품을 가져온다(LIKE %글자%).
+     * 한글은 전각 · 대소문자 차이가 없어 「ＡＢＣ 초콜릿」 ↔ 「ABC초콜릿」도 놓치지 않는다. 가져온 이름은 {@link #hasContentSibling} 이 다시 정확히 견준다.
+     * 한글 덩어리가 없으면 빈 문자열 — 그때 조회는 같은 브랜드(없으면 같은 제조사) 제품을 모두 가져온다(전각 영문 이름도 놓치지 않게).
+     * 함량 표기가 없으면 null.
+     */
+    public static String siblingProbe(String name) {
+        String head = notePrefix(name);
+        if (head == null) return null;
+        String t = siblingKey(head);
+        Matcher m = HANGUL_RUN.matcher(t);
+        String best = "";
+        while (m.find()) if (m.group().length() > best.length()) best = m.group();
+        return best.length() >= 2 ? best : "";
+    }
+
+    /** 형제 조회에서 이름을 견주는 형식 — 띄어쓰기를 다 떼고 소문자로. DB 조회의 lower(replace(name, ' ', '')) 와 같은 일. */
+    public static String siblingKey(String s) {
+        return s == null ? "" : s.replace(" ", "").toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * 함량만 다른 형제가 있나 — 함량 표기를 떼면 이름이 같은데 함량 숫자가 다른 우리 제품이 따로 있으면 true.
+     * 예: 「리얼얼스 커피빈 초콜릿 (커피원두 12% 함유)」 ↔ 「… (볶은커피원두 10% 함유)」 — 다크 · 밀크처럼 다른 제품일 수 있는데
+     * 쿠팡 상품명에는 함량이 없어 어느 쪽인지 알 수 없다. 함량은 「재료:숫자」 짝으로 견준다({@link #noteContents}).
+     * 재료와 숫자가 같은 형제(띄어쓰기 · 적은 순서만 다름)와 함량 표기가 없는 형제는 형제로 보지 않는다.
+     */
+    public static boolean hasContentSibling(String name, Collection<String> others) {
+        Set<String> mine = noteContents(name);
+        if (mine.isEmpty() || others == null) return false;
+        String key = compact(stripNotes(name));
+        for (String o : others) {
+            if (o == null) continue;
+            Set<String> theirs = noteContents(o);
+            if (!theirs.isEmpty() && !theirs.equals(mine) && compact(stripNotes(o)).equals(key)) return true;
+        }
+        return false;
+    }
+
+    /** 자동 연결(SAME · OTHER)을 확인 대기로 돌린다 — 함량 형제가 있을 때. 다른 판정은 그대로. */
+    public static <T> Choice<T> holdContentSibling(Choice<T> c) {
+        if (c.verdict() != Verdict.SAME && c.verdict() != Verdict.OTHER) return c;
+        return new Choice<>(Verdict.REVIEW, c.item(), c.keyword(), "CONTENT_SIBLING · " + c.reason());
     }
 
     static String stripQty(String s) {
@@ -356,16 +480,38 @@ public final class CoupangMatchRules {
 
     // ── 후보 하나 판정 ─────────────────────────────────────────────────────────
 
+    /**
+     * 쿠팡 이름에 「소스포함 · 소스증정 · 드레싱 동봉」처럼 우리 제품의 종류(소스 · 드레싱 …)가 딸린 구성품으로 적혔으면 그 말을 돌려준다.
+     * 「가나다 꿔바로우소스 ↔ 가나다 꿔바로우 600g (소스증정)」 — 쿠팡 것은 소스가 딸린 꿔바로우라 우리 소스 제품이 아니다.
+     * 「증정」은 판매 표식이라 뒤에서 지워지므로, 지우기 전 원래 이름으로 먼저 본다. 우리 이름에 그 종류 낱말이 없으면(「꿔바로우」) 해당 없음.
+     */
+    static String componentOfOurs(Subject subject, String candidateName) {
+        String theirs = compact(candidateName);
+        String ours = compact(stripNotes(subject.name()));
+        for (String w : SAUCE_SUFFIX_WORDS) {
+            if (!ours.contains(w)) continue;
+            for (String cw : COMPONENT_WORDS) {
+                if (theirs.contains(w + cw) && !ours.contains(w + cw)) return w + cw;
+            }
+        }
+        return null;
+    }
+
     /** 우리 제품과 쿠팡 상품명 하나를 견준다(이름 · 용량만 — 분류 · 브랜드 확인은 {@link #decide} 에서). */
     public static Judgement judge(Subject subject, String candidateName) {
+        String component = componentOfOurs(subject, candidateName);
+        if (component != null) return new Judgement('E', "COMPONENT:" + component);
         Judgement j = judgeOnce(subject, candidateName, false);
-        if (j.label() != 'E' || !j.reason().startsWith("LEFTOVER:")) return j;
-        String leftover = j.reason().substring("LEFTOVER:".length());
+        boolean suffix = j.label() == 'B' && j.reason().startsWith("SUFFIX_DESCRIPTOR:");
+        if (!suffix && (j.label() != 'E' || !j.reason().startsWith("LEFTOVER:"))) return j;
+        String leftover = j.reason().substring(j.reason().indexOf(':') + 1);
         if (KIND_CHANGE_WORDS.stream().anyMatch(leftover::contains)) return j;
-        // 남은 글자가 식품 유형 · 분류 낱말뿐이면 그것도 표식으로 보고 다시 본다(「파스타 소스」 「시리얼」 「즉석죽」)
+        // 「(소스포함)」처럼 쿠팡 쪽 유형 낱말이 딸린 구성품이면 다시 보지 않는다(「꿔바로우소스」 ↔ 「꿔바로우 (소스포함)」)
+        if (suffix && COMPONENT_WORDS.stream().anyMatch(leftover::contains)) return j;
+        // 남은 글자가 식품 유형 · 분류 낱말뿐이면 그것도 표식으로 보고 다시 본다(「파스타 소스」 「시리얼」 「즉석죽」 「왕교자 만두」)
         Judgement again = judgeOnce(subject, candidateName, true);
-        if (again.label() == 'A' || again.label() == 'B') {
-            return new Judgement(again.label(), again.reason() + " · TYPE_WORD:" + j.reason().substring("LEFTOVER:".length()));
+        if ((again.label() == 'A' || again.label() == 'B') && !again.reason().startsWith("SUFFIX_DESCRIPTOR:")) {
+            return new Judgement(again.label(), again.reason() + " · TYPE_WORD:" + leftover);
         }
         return j;
     }
@@ -374,7 +520,7 @@ public final class CoupangMatchRules {
         Title p = parseTitle(candidateName);
         List<String> makers = makers(subject);
         List<String> aliases = brandAliases(makers);
-        String ourName = subject.name() == null ? "" : subject.name();
+        String ourName = stripNotes(subject.name());
         List<String> ourToks = tokens(ourName);
         boolean ourSet = SET_MARK.matcher(norm(ourName)).find();
         String cc = p.compact();
@@ -473,7 +619,10 @@ public final class CoupangMatchRules {
         if (!left.isEmpty()) {
             // 우리 이름이 (브랜드를 뗀) 쿠팡 상품명 맨 앞에 통째로 있으면, 남은 글자는 판매자가 뒤에 붙인 설명으로 본다
             String oursCore = compact(stripQty(norm(ourName)));
-            if (oursCore.length() >= SUFFIX_MIN_LEN && stripMaker(cc, makers, aliases).startsWith(oursCore)) {
+            String oursBare = stripMaker(oursCore, makers, aliases);
+            String theirsBare = stripMaker(cc, makers, aliases);
+            if ((oursCore.length() >= SUFFIX_MIN_LEN && theirsBare.startsWith(oursCore))
+                    || (oursBare.length() >= SUFFIX_MIN_LEN && theirsBare.startsWith(oursBare))) {
                 return new Judgement('B', "SUFFIX_DESCRIPTOR:" + left);
             }
             return new Judgement('E', "LEFTOVER:" + left);
@@ -508,6 +657,14 @@ public final class CoupangMatchRules {
             if ((tc.endsWith("맛") || tc.endsWith("향")) && tc.length() >= 3 && !left.contains(tc)
                     && left.contains(tc.substring(0, tc.length() - 1))) {
                 tc = tc.substring(0, tc.length() - 1);                                // 「오렌지향 ↔ 오렌지」
+            }
+            if (!left.contains(tc)) {
+                for (String[] a : OUR_ALIASES) {
+                    if (tc.startsWith(a[0]) && left.contains(a[1] + tc.substring(a[0].length()))) {
+                        tc = a[1] + tc.substring(a[0].length());
+                        break;
+                    }
+                }
             }
             if (left.contains(tc)) {
                 left = removeOnce(left, tc);
@@ -554,6 +711,25 @@ public final class CoupangMatchRules {
         return toks;
     }
 
+    /** 남은 글자가 제품 종류 낱말만으로 이뤄졌나(긴 낱말부터 앞에서 떼어 본다). */
+    static boolean onlyTypeWords(String left) {
+        if (left == null || left.isEmpty()) return false;
+        String rest = left;
+        List<String> words = byLengthDesc(SUFFIX_TYPE_WORDS);
+        while (!rest.isEmpty()) {
+            String hit = null;
+            for (String w : words) {
+                if (rest.startsWith(w)) {
+                    hit = w;
+                    break;
+                }
+            }
+            if (hit == null) return false;
+            rest = rest.substring(hit.length());
+        }
+        return true;
+    }
+
     /** 고른 후보를 자동으로 이어도 되나 — 안 되면 그 까닭(운영자 확인), 되면 null. */
     static String holdReason(Subject s, Candidate c, Judgement j) {
         List<String> why = new ArrayList<>();
@@ -563,7 +739,8 @@ public final class CoupangMatchRules {
         Set<String> maker = nameTokens(firstMaker(s.maker()));
         Set<String> company = new LinkedHashSet<>(brand);
         company.addAll(maker);
-        String ours = compact(s.name());
+        String ourName = stripNotes(s.name());
+        String ours = compact(ourName);
         String theirs = compact(c.name());
         // 우리 이름에 적힌 브랜드는 쿠팡 이름에도 있어야 한다(제조사가 맞아도 — 같은 공장의 다른 브랜드일 수 있다)
         boolean brandNamed = brand.stream().anyMatch(ours::contains);
@@ -572,9 +749,12 @@ public final class CoupangMatchRules {
                 || (!brandNamed && makerNamed && maker.stream().noneMatch(theirs::contains))) {
             why.add("우리 이름의 브랜드가 쿠팡 이름에 없음");
         }
-        if (j.reason().contains("SUFFIX_DESCRIPTOR")) why.add("쿠팡 이름 뒤에 설명 글자가 더 붙음");
+        int sd = j.reason().indexOf("SUFFIX_DESCRIPTOR:");
+        if (sd >= 0 && !onlyTypeWords(j.reason().substring(sd + "SUFFIX_DESCRIPTOR:".length()).split(" ")[0])) {
+            why.add("쿠팡 이름 뒤에 설명 글자가 더 붙음");
+        }
         List<String> ourToks = new ArrayList<>();
-        for (String tok : tokens(s.name())) {
+        for (String tok : tokens(ourName)) {
             String tc = compact(tok);
             if (!tc.isEmpty() && !BASE_MARKER_C.contains(tc) && !tc.matches("\\d+")) ourToks.add(tok);
         }
@@ -594,7 +774,7 @@ public final class CoupangMatchRules {
     // ── 검색어 ────────────────────────────────────────────────────────────────
 
     public static Keywords keywords(Subject s) {
-        String name = s.name() == null ? "" : s.name().strip();
+        String name = stripNotes(s.name());
         String brand = s.brand() == null ? "" : s.brand().strip();
         LinkedHashSet<String> main = new LinkedHashSet<>();
         if (!brand.isEmpty()) {                                                   // 브랜드 + 이름(이름에 브랜드가 있으면 이름 그대로)
